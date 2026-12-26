@@ -7,6 +7,12 @@ The library (`TUITK_VERSION` in `include/tuitk.h`) and the Python package `tuitk
 
 ## [Unreleased]
 
+### Added
+
+- `tools/bench.py`, which runs the same tkinter programs in a desktop window and in the terminal and compares
+  their CPU time, memory and output, and `tools/bench_docker.sh` to run it in a container with Xvfb.
+  Results are in [docs/performance.md](docs/performance.md)
+
 ## [0.4.1] - 2026-12-27
 
 ### Added
