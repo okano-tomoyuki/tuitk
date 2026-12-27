@@ -37,7 +37,7 @@ tkinterの上に作られた有名なライブラリが、`python3 -m tuitkinter
 tools/compat_docker.sh                          # Debian 12。画面とログはcompat-out/に出る
 COMPAT_IMAGE=fedora:latest tools/compat_docker.sh
 TUITK_OPTS=x11 tools/compat_docker.sh customtkinter_demo    # tuitkの指定はコンテナに渡す
-make sdist && COMPAT_TUITKINTER=dist/tuitkinter-0.4.0.tar.gz tools/compat_docker.sh   # PyPIでなく手元のsdistで
+make sdist && COMPAT_TUITKINTER=dist/tuitkinter-0.4.1.tar.gz tools/compat_docker.sh   # PyPIでなく手元のsdistで
 DOCKER=podman tools/compat_docker.sh
 python3 -m tuitkinter --pixels 8x16 tools/compat/cases/customtkinter_demo.py   # 一つを自分で見る
 ```

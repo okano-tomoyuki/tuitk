@@ -7,6 +7,8 @@ The library (`TUITK_VERSION` in `include/tuitk.h`) and the Python package `tuitk
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-27
+
 ### Added
 
 - `pip install tuitkinter` installs the `tuish` command, which runs Tcl/Tk scripts with the Tcl of Python's tkinter.
@@ -124,7 +126,8 @@ First release.
   Distributed on PyPI as wheels for Linux (x86_64, ARM64) and Windows (x64), and as an sdist for other environments
 - A backend that shows the screen in a browser (`TUITK_BACKEND=web`, prototype)
 
-[Unreleased]: https://github.com/okano-tomoyuki/tuitk/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/okano-tomoyuki/tuitk/compare/v0.4.1...HEAD
+[0.4.1]: https://github.com/okano-tomoyuki/tuitk/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/okano-tomoyuki/tuitk/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/okano-tomoyuki/tuitk/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/okano-tomoyuki/tuitk/compare/v0.1.0...v0.2.0
