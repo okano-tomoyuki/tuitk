@@ -1,4 +1,4 @@
-# The widget tour at the top of the README. Run from the repository root: vhs docs/tapes/widgets.tape
+# The widget tour at the top of the README (example/py/widgets.py, which comes in the package). Run from the repository root: vhs docs/tapes/widgets.tape
 Output docs/images/widgets.gif
 Set Shell bash
 Set FontFamily "DejaVu Sans Mono"
@@ -10,11 +10,11 @@ Set Framerate 20
 Set TypingSpeed 60ms
 
 Hide
-Type "export PATH=$PWD/build/make:$PATH && clear"
+Type "export PYTHONPATH=$PWD/build/python && clear"
 Enter
 Show
 
-Type "tuish example/tcl/widgets.tcl"
+Type "python3 -m tuitkinter --demo"
 Sleep 300ms
 Enter
 Sleep 1500ms
