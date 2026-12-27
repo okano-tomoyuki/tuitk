@@ -92,6 +92,12 @@ def _patch_backend_tk(mod):
         del mod._blit_args[argsid]
         if not tk.call("info", "commands", photoimage):
             return
+        if isinstance(data, tuple):
+            # matplotlib 3.8までは(高さ, 幅, 画素のアドレス)。元の配列は、呼び出し元のblit()の中で生きている
+            import ctypes
+            import numpy as np
+            height, width, address = data
+            data = np.frombuffer(ctypes.string_at(address, height * width * 4), np.uint8).reshape(height, width, 4)
         height = data.shape[0]
         x1, x2, y1, y2 = bbox
         # Aggの画像は上の行から並ぶが、bboxのyは下から数える。
