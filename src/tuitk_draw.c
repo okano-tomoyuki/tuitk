@@ -86,6 +86,9 @@ int TuiScreen_Ensure(Tcl_Interp *interp, void (*ready)(void))
     if (started) {
         return TCL_OK;
     }
+    if (!backend && TuiOpts_Get("display") && !TuiOpts_Is("display", "off")) {
+        backend = &tuiDisplayBackend;   /* backendの指定より優先する(表示側に出すという指定なので) */
+    }
     if (!backend) {
         const char *env = TuiOpts_Get("backend");
         backend = env && *env ? FindBackend(env) : tuiBackends[0];

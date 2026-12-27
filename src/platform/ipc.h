@@ -40,6 +40,9 @@ void TuiIpc_Close(TuiIpcConn *c);
 TuiIpcConn *TuiIpc_Connect(const char *name, char *err, size_t errlen);
 /* クライアント: 届くまで待って読む。読んだバイト数、閉じられたら0、失敗なら-1 */
 int TuiIpc_Recv(TuiIpcConn *c, char *buf, size_t n);
+/* クライアント: 接続に届いたもの(1)か、端末の標準入力(2)を、msミリ秒まで待つ。届いた方の和、時間切れなら0、
+ * 失敗なら-1。閉じられたときも届いたとみなす(読むと分かる)。Windowsでは使えない(-1) */
+int TuiIpc_WaitWithTerminal(TuiIpcConn *c, int ms);
 
 /* このユーザーが待ち受けている名前を、1つずつfnに渡す */
 void TuiIpc_List(void (*fn)(void *cd, const char *name), void *cd);

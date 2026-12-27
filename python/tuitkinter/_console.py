@@ -134,9 +134,30 @@ def bind_key():
     _loader.load_hooks.append(hook)
 
 
+def _connecting():
+    """繋ぐ側は待ち受けない(podman execなどで、アプリと同じTUITK_OPTSを受け継いでいても)。"""
+    _loader.attach = False
+    _loader.set_options("attach:,display:")
+
+
+def view_client(name):
+    """TUITK_OPTS=display:名前で動いているプログラムの画面を、この端末に出す(python -m tuitkinter --view)。
+    終了コードを返す。"""
+    _connecting()
+    from . import Tk, TclError
+    root = Tk()
+    try:
+        code = int(root.tk.call("::tuitk::attach::View", name or ""))
+    except TclError as e:
+        print("tuitkinter: %s" % e, file=sys.stderr)
+        code = 1
+    root.destroy()
+    return code
+
+
 def attach_client(name):
     """別の端末で動いているプログラムにつなぐ(python -m tuitkinter --attach)。終了コードを返す。"""
-    _loader.attach = False   # つなぐ側の画面はtuitkで出すが、自分は待ち受けない
+    _connecting()   # つなぐ側の画面はtuitkで出すが、自分は待ち受けない
     from . import Tk, TclError
     root = Tk()
     try:

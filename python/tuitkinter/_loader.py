@@ -11,6 +11,7 @@ import importlib.abc
 import importlib.machinery
 import importlib.util
 import os
+import re
 import sys
 import types
 import weakref
@@ -61,6 +62,11 @@ def set_options(text):
 
 def _create(screenName=None, baseName="", className="Tk", interactive=False, wantobjects=True,
             wantTk=True, sync=False, use=None):
+    if screenName and wantTk and ":" not in screenName:
+        # Tk(screenName=名前)は、TUITK_OPTS=display:名前と同じ(別の端末の表示側に出す)。X11の":0"などは無視する
+        if not re.fullmatch(r"[A-Za-z0-9._-]{1,40}", screenName):
+            raise _tkinter.TclError('bad display name "%s"' % screenName)
+        set_options("display:" + screenName)
     tk = _Tkapp(_tkinter.create(None, baseName, className, interactive, wantobjects, False, False, None))
     if wantTk:
         _load_tk(tk)

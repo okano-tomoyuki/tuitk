@@ -10,8 +10,10 @@
  *   tuitk::attach connect 名前  {ハンドル 言語 認証の方式 アプリの名前}
  *   tuitk::attach login ハンドル パスワード
  *   tuitk::attach send ハンドル ソース    {ok|error 出力 続きが要るか}
+ *   tuitk::attach view ハンドル ?-takeover?   表示側になる(端末を使う)。ほかの表示側がいれば{viewing 秒数}を返す
  *   tuitk::attach disconnect ハンドル
  *   tuitk::attach secret 案内   端末から表示せずに読む(パスワード)
+ *   tuitk::attach ask 案内      標準エラーに尋ね、端末から1行読む(Windowsではまだ使えない)
  *   tuitk::attach terminal      標準入力と標準出力が端末なら1
  *
  * やり取りは「種類 長さ\n中身」の並び(中身はUTF-8)。
@@ -27,9 +29,12 @@
 #include "tuitk_int.h"
 #include "platform/ipc.h"
 #include "platform/platform.h"
+#include "backend/vtin.h"
+#include "backend/vtout.h"
 
 #define MAX_FRAME (16 * 1024 * 1024)
 #define MAX_UNAUTHED 1024          /* 認証の前に受け取る中身の上限 */
+#define MAX_CLIENTS 4              /* 同時に繋げる数(命令を送る相手、表示側、認証の途中のもの) */
 #define LOCK_FAILURES 5
 #define LOCK_SECONDS 60
 #define SHOW_PASSWORD_MS 120000    /* 自動生成したパスワードを画面に出しておく時間 */
@@ -38,12 +43,16 @@ enum { AUTH_PASSWORD, AUTH_NONE };
 
 static const char *const authNames[] = {"password", "none"};
 
+enum { ROLE_NONE, ROLE_COMMANDS, ROLE_VIEW };
+
 typedef struct Client {
     int serial;
     TuiIpcConn *conn;
     Tcl_DString in;
     int authed;
     int closing;                   /* 断る返事を送るのを待っている */
+    int role;                      /* 最初の要求(EVALかVIEW)で決まる */
+    Tcl_Time lastInput;            /* 表示側: 最後に入力が届いた(繋いだ)時刻 */
 } Client;
 
 static struct {
@@ -54,7 +63,10 @@ static struct {
     char password[256];
     int showPassword;              /* 自動生成したパスワードを画面に出している */
     Tcl_TimerToken hideTimer;
-    Client *client;
+    int commands, display;         /* 命令を受けるか、表示側を受けるか */
+    Client *clients[MAX_CLIENTS];
+    Client *client;                /* 命令を送ってくる相手 */
+    Client *viewer;                /* 画面を見せている相手 */
     int clientSerial;
     int failures;
     Tcl_Time lockedUntil;
@@ -100,6 +112,11 @@ static int SendFrame(TuiIpcConn *c, const char *type, const char *data, size_t n
     return TuiIpc_Send(c, head, (size_t)len) && (n == 0 || TuiIpc_Send(c, data, n));
 }
 
+static int SendText(TuiIpcConn *c, const char *type, const char *text)
+{
+    return SendFrame(c, type, text, strlen(text));
+}
+
 /* bufの先頭に1つ揃っていれば、種類と中身を取り出し、使った長さを返す。足りなければ0、壊れていれば-1 */
 static long ParseFrame(const char *buf, size_t n, char *type, size_t typelen, const char **data, size_t *len,
                        size_t limit)
@@ -123,34 +140,95 @@ static long ParseFrame(const char *buf, size_t n, char *type, size_t typelen, co
     return (long)((size_t)(nl - buf) + 1 + size);
 }
 
+/* dsの先頭からnバイトを捨てる */
+static void Consume(Tcl_DString *ds, long n)
+{
+    Tcl_DString rest;
+    Tcl_DStringInit(&rest);
+    Tcl_DStringAppend(&rest, Tcl_DStringValue(ds) + n, Tcl_DStringLength(ds) - n);
+    Tcl_DStringFree(ds);
+    Tcl_DStringAppend(ds, Tcl_DStringValue(&rest), Tcl_DStringLength(&rest));
+    Tcl_DStringFree(&rest);
+}
+
 /* ------------------------------------------------------------ アプリ側 */
 
-static void DropClient(void)
+static Client *FindConn(TuiIpcConn *c)
 {
-    Client *cl = S.client;
+    int i;
+    for (i = 0; i < MAX_CLIENTS; i++) {
+        if (S.clients[i] && S.clients[i]->conn == c) {
+            return S.clients[i];
+        }
+    }
+    return NULL;
+}
+
+static Client *FindSerial(int serial)
+{
+    int i;
+    for (i = 0; i < MAX_CLIENTS; i++) {
+        if (S.clients[i] && S.clients[i]->serial == serial) {
+            return S.clients[i];
+        }
+    }
+    return NULL;
+}
+
+static int Count(void)
+{
+    int i, n = 0;
+    for (i = 0; i < MAX_CLIENTS; i++) {
+        n += S.clients[i] != NULL;
+    }
+    return n;
+}
+
+static void DropClient(Client *cl)
+{
+    int i;
     if (!cl) {
         return;
     }
-    S.client = NULL;
+    for (i = 0; i < MAX_CLIENTS; i++) {
+        if (S.clients[i] == cl) {
+            S.clients[i] = NULL;
+        }
+    }
+    if (S.client == cl) {
+        S.client = NULL;
+        if (S.queue) {
+            Tcl_SetListObj(S.queue, 0, NULL);
+        }
+    }
+    if (S.viewer == cl) {
+        S.viewer = NULL;
+        TuiDisplay_Detach();   /* 画面を作り続け、送らずにおく */
+    }
     if (cl->conn) {
         TuiIpc_Close(cl->conn);
     }
     Tcl_DStringFree(&cl->in);
     ckfree(cl);
-    if (S.queue) {
-        Tcl_SetListObj(S.queue, 0, NULL);
-    }
     UpdateNote();
+}
+
+static void DropAll(void)
+{
+    int i;
+    for (i = 0; i < MAX_CLIENTS; i++) {
+        DropClient(S.clients[i]);
+    }
 }
 
 static void Deny(ClientData cd)
 {
-    Client *cl = S.client;
-    if (!cl || cl->serial != (int)(intptr_t)cd) {
+    Client *cl = FindSerial((int)(intptr_t)cd);
+    if (!cl) {
         return;   /* 待っている間に、相手が切った */
     }
-    SendFrame(cl->conn, "DENY", "wrong password", 14);
-    DropClient();
+    SendText(cl->conn, "DENY", "wrong password");
+    DropClient(cl);
 }
 
 static int Locked(void)
@@ -175,8 +253,8 @@ static int SameSecret(const char *a, size_t na, const char *b)
 static void Login(Client *cl, const char *data, size_t n)
 {
     if (Locked()) {
-        SendFrame(cl->conn, "DENY", "too many wrong passwords: try again later", 41);
-        DropClient();
+        SendText(cl->conn, "DENY", "too many wrong passwords: try again later");
+        DropClient(cl);
         return;
     }
     if (S.auth == AUTH_NONE || SameSecret(data, n, S.password)) {
@@ -259,7 +337,7 @@ static void ProcessQueue(ClientData cd)
             Tcl_Size len;
             const char *s = Tcl_GetStringFromObj(reply, &len);
             if (!SendFrame(S.client->conn, "RESULT", s, (size_t)len)) {
-                DropClient();
+                DropClient(S.client);
             }
         }
         Tcl_DecrRefCount(reply);
@@ -271,15 +349,108 @@ static void ProcessQueue(ClientData cd)
     Tcl_DecrRefCount(src);
 }
 
+/* 表示側に送れなかった(相手が読まない、切れた)。描いている途中なので、後で切る */
+static void DropViewerLater(ClientData cd)
+{
+    Client *cl = FindSerial((int)(intptr_t)cd);
+    if (cl && cl == S.viewer) {
+        DropClient(cl);
+    }
+}
+
+static void ViewerSend(const char *data, size_t n)
+{
+    Client *cl = S.viewer;
+    if (cl && !cl->closing && !SendFrame(cl->conn, "OUT", data, n)) {
+        cl->closing = 1;
+        TuiDisplay_Detach();
+        Tcl_DoWhenIdle(DropViewerLater, (ClientData)(intptr_t)cl->serial);
+    }
+}
+
+/*
+ * VIEW 幅 高さ 色数 UTF-8か 引き継ぐか。ほかの表示側が繋がっていて、引き継ぐ印が無ければ、VIEWING 最後の入力からの
+ * 秒数 を返して待つ(表示側が使う人に尋ね、印を付けて送り直す)。印があれば、前の表示側から引き継ぐ
+ */
+static void View(Client *cl, const char *data)
+{
+    int w = 0, h = 0, colors = 16, utf8 = 1, takeover = 0;
+    if (!S.display) {
+        SendText(cl->conn, "DENY",
+                 "this program does not show its screen to viewers (start it with "
+                 "TUITK_OPTS=display:NAME)");
+        DropClient(cl);
+        return;
+    }
+    if (sscanf(data, "%d %d %d %d %d", &w, &h, &colors, &utf8, &takeover) < 2 || w < 1 || h < 1 || w > 10000 ||
+        h > 10000) {
+        DropClient(cl);
+        return;
+    }
+    if (S.viewer && !takeover) {
+        Tcl_Time now;
+        char idle[32];
+        Tcl_GetTime(&now);
+        snprintf(idle, sizeof idle, "%ld", (long)(now.sec - S.viewer->lastInput.sec));
+        SendText(cl->conn, "VIEWING", idle);
+        return;
+    }
+    if (S.viewer) {
+        SendText(S.viewer->conn, "BYE", "another viewer took over");
+        DropClient(S.viewer);
+    }
+    cl->role = ROLE_VIEW;
+    S.viewer = cl;
+    Tcl_GetTime(&cl->lastInput);
+    if (!SendFrame(cl->conn, "OK", NULL, 0)) {
+        DropClient(cl);
+        return;
+    }
+    TuiDisplay_Attach(ViewerSend, w, h, colors, utf8 != 0);
+}
+
+/* 命令を送ってくる相手になる。なれなければ断って切り、0を返す */
+static int BecomeCommands(Client *cl)
+{
+    if (cl->role == ROLE_COMMANDS) {
+        return 1;
+    }
+    if (cl->role == ROLE_NONE && S.commands && !S.client) {
+        cl->role = ROLE_COMMANDS;
+        S.client = cl;
+        UpdateNote();
+        return 1;
+    }
+    if (cl->role == ROLE_NONE && S.commands) {
+        SendText(cl->conn, "BUSY", "another client is attached");
+    } else if (cl->role == ROLE_NONE) {
+        SendText(cl->conn, "DENY", "this program does not accept commands (start it with TUITK_OPTS=attach)");
+    }
+    DropClient(cl);
+    return 0;
+}
+
 static void Handle(Client *cl, const char *type, const char *data, size_t n)
 {
     if (strcmp(type, "AUTH") == 0 && !cl->authed && !cl->closing) {
         Login(cl, data, n);
     } else if (strcmp(type, "EVAL") == 0 && cl->authed) {
-        Tcl_ListObjAppendElement(NULL, S.queue, Tcl_NewStringObj(data, (Tcl_Size)n));
-        Schedule(0);
+        if (BecomeCommands(cl)) {
+            Tcl_ListObjAppendElement(NULL, S.queue, Tcl_NewStringObj(data, (Tcl_Size)n));
+            Schedule(0);
+        }
+    } else if (strcmp(type, "VIEW") == 0 && cl->authed && cl->role != ROLE_VIEW) {
+        View(cl, data);
+    } else if (strcmp(type, "IN") == 0 && cl->role == ROLE_VIEW) {
+        Tcl_GetTime(&cl->lastInput);
+        TuiDisplay_Input(data, n);
+    } else if (strcmp(type, "SIZE") == 0 && cl->role == ROLE_VIEW) {
+        int w, h;
+        if (sscanf(data, "%d %d", &w, &h) == 2 && w > 0 && h > 0 && w <= 10000 && h <= 10000) {
+            TuiDisplay_Resize(w, h);
+        }
     } else if (!cl->closing) {
-        DropClient();   /* 順番の違う要求は、つなぎ直してもらう */
+        DropClient(cl);   /* 順番の違う要求は、つなぎ直してもらう */
     }
 }
 
@@ -289,9 +460,15 @@ static void OnAccepted(void *cd, TuiIpcConn *c)
     Tcl_Obj *hello;
     Tcl_Size len;
     const char *s;
+    int i;
     (void)cd;
-    if (S.client) {
-        SendFrame(c, "BUSY", "another client is attached", 26);
+    if (!S.display && S.client) {
+        SendText(c, "BUSY", "another client is attached");
+        TuiIpc_Close(c);
+        return;
+    }
+    if (Count() >= MAX_CLIENTS) {
+        SendText(c, "BUSY", "too many connections");
         TuiIpc_Close(c);
         return;
     }
@@ -300,7 +477,13 @@ static void OnAccepted(void *cd, TuiIpcConn *c)
     cl->conn = c;
     cl->serial = ++S.clientSerial;
     Tcl_DStringInit(&cl->in);
-    S.client = cl;
+    for (i = 0; S.clients[i]; i++) {
+    }
+    S.clients[i] = cl;
+    if (!S.display) {
+        cl->role = ROLE_COMMANDS;   /* 命令だけを受けるなら、つないだ相手がそのまま命令を送ってくる */
+        S.client = cl;
+    }
     hello = Tcl_NewListObj(0, NULL);
     Tcl_ListObjAppendElement(NULL, hello, Tcl_NewStringObj("tuitk-attach", -1));
     Tcl_ListObjAppendElement(NULL, hello, Tcl_NewIntObj(1));
@@ -311,7 +494,7 @@ static void OnAccepted(void *cd, TuiIpcConn *c)
     Tcl_IncrRefCount(hello);
     s = Tcl_GetStringFromObj(hello, &len);
     if (!SendFrame(c, "HELLO", s, (size_t)len)) {
-        DropClient();
+        DropClient(cl);
     } else if (S.auth == AUTH_NONE) {
         cl->authed = 1;   /* パスワードなしでは、つないだらすぐ使える */
         UpdateNote();
@@ -321,42 +504,36 @@ static void OnAccepted(void *cd, TuiIpcConn *c)
 
 static void OnReceived(void *cd, TuiIpcConn *c, const char *data, size_t n)
 {
-    Client *cl = S.client;
+    Client *cl = FindConn(c);
+    int serial;
     (void)cd;
-    if (!cl || cl->conn != c) {
+    if (!cl) {
         return;
     }
+    serial = cl->serial;
     Tcl_DStringAppend(&cl->in, data, (Tcl_Size)n);
     for (;;) {
         char type[16];
         const char *body;
         size_t len;
+        char *copy;
         long used = ParseFrame(Tcl_DStringValue(&cl->in), (size_t)Tcl_DStringLength(&cl->in), type, sizeof type, &body,
                                &len, cl->authed ? MAX_FRAME : MAX_UNAUTHED);
         if (used < 0) {
-            DropClient();
+            DropClient(cl);
             return;
         }
         if (used == 0) {
             return;
         }
-        {
-            /* Handleの中でcl(とその中身)が消えることがあるので、写してから渡す */
-            char *copy = (char *)ckalloc(len + 1);
-            memcpy(copy, body, len);
-            copy[len] = '\0';
-            {
-                Tcl_DString rest;
-                Tcl_DStringInit(&rest);
-                Tcl_DStringAppend(&rest, Tcl_DStringValue(&cl->in) + used, Tcl_DStringLength(&cl->in) - used);
-                Tcl_DStringFree(&cl->in);
-                Tcl_DStringAppend(&cl->in, Tcl_DStringValue(&rest), Tcl_DStringLength(&rest));
-                Tcl_DStringFree(&rest);
-            }
-            Handle(cl, type, copy, len);
-            ckfree(copy);
-        }
-        if (S.client != cl) {
+        /* Handleの中でcl(とその中身)が消えることがあるので、写してから渡す */
+        copy = (char *)ckalloc(len + 1);
+        memcpy(copy, body, len);
+        copy[len] = '\0';
+        Consume(&cl->in, used);
+        Handle(cl, type, copy, len);
+        ckfree(copy);
+        if (FindSerial(serial) != cl) {
             return;
         }
     }
@@ -364,10 +541,11 @@ static void OnReceived(void *cd, TuiIpcConn *c, const char *data, size_t n)
 
 static void OnClosed(void *cd, TuiIpcConn *c)
 {
+    Client *cl = FindConn(c);
     (void)cd;
-    if (S.client && S.client->conn == c) {
-        S.client->conn = NULL;
-        DropClient();
+    if (cl) {
+        cl->conn = NULL;
+        DropClient(cl);
     }
 }
 
@@ -375,7 +553,7 @@ static const TuiIpcHandlers handlers = {OnAccepted, OnReceived, OnClosed};
 
 static void Stop(void)
 {
-    DropClient();
+    DropAll();
     if (S.server) {
         TuiIpc_Stop(S.server);
         S.server = NULL;
@@ -389,6 +567,7 @@ static void Stop(void)
         S.retry = NULL;
     }
     S.showPassword = 0;
+    S.commands = S.display = 0;
     memset(S.password, 0, sizeof S.password);
     UpdateNote();
 }
@@ -397,10 +576,26 @@ static void ExitHandler(ClientData cd)
 {
     (void)cd;
     S.app = NULL;
+    if (S.viewer && S.viewer->conn) {
+        SendText(S.viewer->conn, "BYE", "the program exited");
+    }
     if (S.server) {
         TuiIpc_Stop(S.server);   /* macOSでは、ソケットのファイルを消す */
         S.server = NULL;
     }
+}
+
+/* 主窓が無くなった(アプリの終わり)。表示側に知らせ、待ち受けをやめる。Pythonでは、この後Tclの終了処理が走らない */
+void TuiAttach_AppGone(App *app)
+{
+    if (S.app != app) {
+        return;
+    }
+    if (S.viewer && S.viewer->conn) {
+        SendText(S.viewer->conn, "BYE", "the program exited");
+    }
+    S.app = NULL;   /* 消えていくアプリの画面には書かない */
+    Stop();
 }
 
 static void Generate(char *out, size_t n)
@@ -418,16 +613,21 @@ static void Generate(char *out, size_t n)
     out[i] = '\0';
 }
 
+/*
+ * listen 名前 ?-auth 方式? ?-password パスワード? ?-commands 真偽? ?-display 真偽?
+ * 命令(-commands、既定は真)と表示側(-display、既定は偽)は、同じ名前なら後から足せる(認証は最初のものを使う)
+ */
 static int Listen(App *app, Tcl_Interp *interp, int objc, Tcl_Obj *const objv[])
 {
-    static const char *const opts[] = {"-auth", "-password", NULL};
+    static const char *const opts[] = {"-auth", "-password", "-commands", "-display", NULL};
     static const char *const modes[] = {"password", "none", "generate", NULL};
     const char *name, *password = NULL;
-    int i, mode = 0, k;
+    int i, mode = 0, k, commands = 1, display = 0;
     char err[256];
 
     if (objc < 3 || objc % 2 == 0) {
-        Tcl_WrongNumArgs(interp, 2, objv, "name ?-auth password|none|generate? ?-password password?");
+        Tcl_WrongNumArgs(interp, 2, objv,
+                         "name ?-auth password|none|generate? ?-password password? ?-commands bool? ?-display bool?");
         return TCL_ERROR;
     }
     name = Tcl_GetString(objv[2]);
@@ -439,13 +639,28 @@ static int Listen(App *app, Tcl_Interp *interp, int objc, Tcl_Obj *const objv[])
             if (Tcl_GetIndexFromObj(interp, objv[i + 1], modes, "auth", 0, &mode) != TCL_OK) {
                 return TCL_ERROR;
             }
-        } else {
+        } else if (k == 1) {
             password = Tcl_GetString(objv[i + 1]);
+        } else if (Tcl_GetBooleanFromObj(interp, objv[i + 1], k == 2 ? &commands : &display) != TCL_OK) {
+            return TCL_ERROR;
         }
     }
-    if (S.server) {
-        Tcl_SetObjResult(interp, Tcl_NewStringObj("already accepting attach", -1));
+    if (!commands && !display) {
+        Tcl_SetObjResult(interp, Tcl_NewStringObj("nothing to accept: give -commands or -display", -1));
         return TCL_ERROR;
+    }
+    if (S.server) {
+        if ((commands && S.commands) || (display && S.display)) {
+            Tcl_SetObjResult(interp, Tcl_NewStringObj("already accepting attach", -1));
+            return TCL_ERROR;
+        }
+        if (strcmp(name, S.name) != 0) {
+            Tcl_SetObjResult(interp, Tcl_ObjPrintf("already accepting attach as \"%s\"", S.name));
+            return TCL_ERROR;
+        }
+        S.commands |= commands;
+        S.display |= display;
+        return TCL_OK;
     }
     if (mode == 0 && (!password || !*password)) {
         Tcl_SetObjResult(interp, Tcl_NewStringObj("attach needs a password: set TUITK_ATTACH_PASSWORD or "
@@ -466,12 +681,19 @@ static int Listen(App *app, Tcl_Interp *interp, int objc, Tcl_Obj *const objv[])
     }
     snprintf(S.name, sizeof S.name, "%s", name);
     S.auth = mode == 1 ? AUTH_NONE : AUTH_PASSWORD;
+    S.commands = commands;
+    S.display = display;
     S.failures = 0;
     S.lockedUntil.sec = 0;
     if (mode == 2) {
         Generate(S.password, sizeof S.password);
         S.showPassword = 1;
         S.hideTimer = Tcl_CreateTimerHandler(SHOW_PASSWORD_MS, HidePassword, NULL);
+        if (display) {
+            /* 表示側が繋がるまで画面は誰にも見えないので、標準エラー(サービスのログ)に出す */
+            fprintf(stderr, "tuitk: attach password for \"%s\": %s\n", S.name, S.password);
+            fflush(stderr);
+        }
     } else {
         snprintf(S.password, sizeof S.password, "%s", password ? password : "");
     }
@@ -535,14 +757,7 @@ static int ReadFrame(Tcl_Interp *interp, Remote *r, char *type, Tcl_Obj **body)
         }
         if (used > 0) {
             *body = Tcl_NewStringObj(data, (Tcl_Size)len);
-            {
-                Tcl_DString rest;
-                Tcl_DStringInit(&rest);
-                Tcl_DStringAppend(&rest, Tcl_DStringValue(&r->in) + used, Tcl_DStringLength(&r->in) - used);
-                Tcl_DStringFree(&r->in);
-                Tcl_DStringAppend(&r->in, Tcl_DStringValue(&rest), Tcl_DStringLength(&rest));
-                Tcl_DStringFree(&rest);
-            }
+            Consume(&r->in, used);
             return TCL_OK;
         }
         got = TuiIpc_Recv(r->conn, buf, sizeof buf);
@@ -630,13 +845,229 @@ static int Request(Tcl_Interp *interp, Tcl_Obj *handle, const char *type, Tcl_Ob
         return TCL_ERROR;
     }
     if (strcmp(got, expect) != 0) {
-        Tcl_SetObjResult(
-            interp, strcmp(got, "DENY") == 0 ? body : Tcl_NewStringObj("the program sent an unexpected reply", -1));
+        Tcl_SetObjResult(interp, strcmp(got, "DENY") == 0 || strcmp(got, "BUSY") == 0
+                                     ? body
+                                     : Tcl_NewStringObj("the program sent an unexpected reply", -1));
         return TCL_ERROR;
     }
     Tcl_SetObjResult(interp, body);
     return TCL_OK;
 }
+
+/*
+ * 表示側(tuish --view)。端末を1文字ずつ読める状態にし、アプリから届いた並びを端末へ書き、端末から届いたバイトを
+ * アプリへ送る。切り離しのキー(TUITK_OPTSのdetach-key、既定はCtrl-])はアプリへ送らずに、ここで終える。
+ * 戻り値はdetached(キーで離れた)かclosed(アプリが切った)と、その理由。
+ */
+#define VIEW_ESC_WAIT 50     /* Escで始まる並びの、続きを待つ時間(ミリ秒) */
+#define VIEW_SIZE_WAIT 100   /* 端末の大きさを確かめ直す間隔(ミリ秒) */
+
+#ifdef _WIN32
+static int Ask(Tcl_Interp *interp, const char *prompt)
+{
+    (void)prompt;
+    Tcl_SetObjResult(interp, Tcl_NewStringObj("--view is not available on Windows yet", -1));
+    return TCL_ERROR;
+}
+
+static int ViewRemote(Tcl_Interp *interp, Remote *r, int takeover)
+{
+    (void)r;
+    (void)takeover;
+    Tcl_SetObjResult(interp, Tcl_NewStringObj("--view is not available on Windows yet", -1));
+    return TCL_ERROR;
+}
+#else
+/*
+ * 標準エラーに尋ね、端末(標準入力)から1行読む。Tclのstdinのチャネルは通さず、1バイトずつ読む(行より先を
+ * 読み込んでしまわないように。続く入力は表示側がアプリへ送る)。端末が閉じられたらエラー
+ */
+static int Ask(Tcl_Interp *interp, const char *prompt)
+{
+    Tcl_DString line;
+    unsigned char b;
+    int got;
+    fputs(prompt, stderr);
+    fflush(stderr);
+    Tcl_DStringInit(&line);
+    while ((got = TuiPlatform_ReadTerminal(&b, -1)) >= 0 && b != '\n') {
+        if (got > 0 && b != '\r') {
+            Tcl_DStringAppend(&line, (const char *)&b, 1);
+        }
+    }
+    if (got < 0) {
+        Tcl_DStringFree(&line);
+        Tcl_SetObjResult(interp, Tcl_NewStringObj("the terminal was closed", -1));
+        return TCL_ERROR;
+    }
+    Tcl_DStringResult(interp, &line);
+    return TCL_OK;
+}
+
+/* ctrl-文字 か off。文字は小文字にする(vtinはCtrlと英字を小文字で返す)。指定が無ければCtrl-]。誤りなら-1 */
+static int ParseDetachKey(const char *s, unsigned *key)
+{
+    *key = ']';
+    if (!s || !*s) {
+        return 0;
+    }
+    if (strcmp(s, "off") == 0) {
+        *key = 0;
+        return 0;
+    }
+    if (strncmp(s, "ctrl-", 5) == 0 && s[5] > ' ' && s[5] < 0x7f && s[6] == '\0') {
+        *key = (unsigned)(s[5] >= 'A' && s[5] <= 'Z' ? s[5] - 'A' + 'a' : s[5]);
+        return 0;
+    }
+    return -1;
+}
+
+/* 届いた入力を読み終えたものから確かめる。切り離しのキーがあれば1 */
+static int Drain(unsigned key)
+{
+    TuiInput in;
+    int detach = 0;
+    while (TuiVtIn_Next(&in)) {
+        if (in.type == TUI_IN_KEY && key && in.ch == key && (in.mods & TUI_CONTROL) && !(in.mods & TUI_ALT)) {
+            detach = 1;
+        }
+        if (in.type == TUI_IN_PASTE) {
+            free(in.text);
+        }
+    }
+    return detach;
+}
+
+static int ViewRemote(Tcl_Interp *interp, Remote *r, int takeover)
+{
+    unsigned key;
+    int w, h, sentW, sentH, detached = 0;
+    char buf[4096], type[16];
+    const char *opt = TuiOpts_Get("detach-key");
+    Tcl_Obj *body, *reason = NULL;
+    Tcl_DString pending;
+    if (ParseDetachKey(opt, &key) != 0) {
+        Tcl_SetObjResult(interp,
+                         Tcl_ObjPrintf("bad detach-key \"%s\": use ctrl- and a key, such as ctrl-], or off", opt));
+        return TCL_ERROR;
+    }
+    if (!TuiPlatform_IsTerminal()) {
+        Tcl_SetObjResult(interp, Tcl_NewStringObj("--view needs a terminal", -1));
+        return TCL_ERROR;
+    }
+    if (!TuiPlatform_TermSize(&w, &h)) {
+        /* シリアルの線などで大きさが分からない。sizeの指定か、80x24とみなす */
+        const char *size = TuiOpts_Get("size");
+        if (!size || sscanf(size, "%dx%d", &w, &h) != 2 || w < 1 || h < 1) {
+            w = 80;
+            h = 24;
+        }
+    }
+    snprintf(buf, sizeof buf, "%d %d %d %d %d", w, h, TuiVtOut_Colors(getenv("TERM")), TuiPlatform_IsUtf8(), takeover);
+    if (!SendText(r->conn, "VIEW", buf)) {
+        Tcl_SetObjResult(interp, Tcl_NewStringObj("the program closed the connection", -1));
+        return TCL_ERROR;
+    }
+    if (ReadFrame(interp, r, type, &body) != TCL_OK) {
+        return TCL_ERROR;
+    }
+    if (strcmp(type, "VIEWING") == 0) {
+        /* ほかの表示側が繋がっている。尋ねてから、-takeoverを付けて呼び直してもらう */
+        Tcl_Obj *res = Tcl_NewListObj(0, NULL);
+        Tcl_ListObjAppendElement(NULL, res, Tcl_NewStringObj("viewing", -1));
+        Tcl_ListObjAppendElement(NULL, res, body);
+        Tcl_SetObjResult(interp, res);
+        return TCL_OK;
+    }
+    if (strcmp(type, "OK") != 0) {
+        Tcl_SetObjResult(interp, strcmp(type, "DENY") == 0 || strcmp(type, "BUSY") == 0
+                                     ? body
+                                     : Tcl_NewStringObj("the program sent an unexpected reply", -1));
+        return TCL_ERROR;
+    }
+    fflush(stdout);
+    if (!TuiPlatform_OpenTerminal(TUI_VT_ENTER, TUI_VT_LEAVE)) {
+        Tcl_SetObjResult(interp, Tcl_NewStringObj("cannot change the terminal settings", -1));
+        return TCL_ERROR;
+    }
+    TuiVtIn_Reset();
+    Tcl_DStringInit(&pending);
+    sentW = w;
+    sentH = h;
+    while (!reason && !detached) {
+        int ready;
+        if (TuiPlatform_TermSize(&w, &h) && (w != sentW || h != sentH)) {
+            snprintf(buf, sizeof buf, "%d %d", w, h);
+            SendText(r->conn, "SIZE", buf);
+            sentW = w;
+            sentH = h;
+        }
+        ready = TuiIpc_WaitWithTerminal(r->conn, TuiVtIn_Waiting() ? VIEW_ESC_WAIT : VIEW_SIZE_WAIT);
+        if (ready < 0) {
+            reason = Tcl_NewStringObj("cannot wait for input", -1);
+            break;
+        }
+        if (ready & 1) {
+            int got = TuiIpc_Recv(r->conn, buf, sizeof buf);
+            long used;
+            const char *data;
+            size_t len;
+            if (got <= 0) {
+                reason = Tcl_NewStringObj("the program closed the connection", -1);
+                break;
+            }
+            Tcl_DStringAppend(&r->in, buf, got);
+            while (!reason && (used = ParseFrame(Tcl_DStringValue(&r->in), (size_t)Tcl_DStringLength(&r->in), type,
+                                                 sizeof type, &data, &len, MAX_FRAME)) > 0) {
+                if (strcmp(type, "OUT") == 0) {
+                    TuiPlatform_WriteTerminal(data, len);
+                } else if (strcmp(type, "BYE") == 0) {
+                    reason = Tcl_NewStringObj(data, (Tcl_Size)len);
+                }
+                Consume(&r->in, used);
+            }
+            if (!reason && used < 0) {
+                reason = Tcl_NewStringObj("the program sent a broken reply", -1);
+            }
+        }
+        if (ready & 2) {
+            unsigned char b;
+            int got = 0, count = 0;
+            while (!detached && count++ < (int)sizeof buf && (got = TuiPlatform_ReadTerminal(&b, 0)) > 0) {
+                Tcl_DStringAppend(&pending, (const char *)&b, 1);
+                TuiVtIn_Feed(b);
+                if (!TuiVtIn_Waiting()) {
+                    /* 1つの入力(並び)が揃ってから送る。切り離しのキーは送らない */
+                    detached = Drain(key);
+                    if (!detached &&
+                        !SendFrame(r->conn, "IN", Tcl_DStringValue(&pending), (size_t)Tcl_DStringLength(&pending))) {
+                        reason = Tcl_NewStringObj("the program closed the connection", -1);
+                        break;
+                    }
+                    Tcl_DStringSetLength(&pending, 0);
+                }
+            }
+            if (got < 0) {
+                reason = Tcl_NewStringObj("the terminal was closed", -1);
+            }
+        } else if (ready == 0 && TuiVtIn_Waiting()) {
+            TuiVtIn_Timeout();   /* Escだけが押された */
+            detached = Drain(key);
+            if (!detached) {
+                SendFrame(r->conn, "IN", Tcl_DStringValue(&pending), (size_t)Tcl_DStringLength(&pending));
+            }
+            Tcl_DStringSetLength(&pending, 0);
+        }
+    }
+    Tcl_DStringFree(&pending);
+    TuiPlatform_CloseTerminal();
+    body = Tcl_NewListObj(0, NULL);
+    Tcl_ListObjAppendElement(NULL, body, Tcl_NewStringObj(detached ? "detached" : "closed", -1));
+    Tcl_ListObjAppendElement(NULL, body, reason ? reason : Tcl_NewObj());
+    Tcl_SetObjResult(interp, body);
+    return TCL_OK;
+}
+#endif
 
 static void AddName(void *cd, const char *name)
 {
@@ -648,14 +1079,14 @@ static void AddName(void *cd, const char *name)
 
 int TuiAttach_Cmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *const objv[])
 {
-    static const char *const subs[] = {"listen", "stop",       "status", "list",     "connect", "login",
-                                       "send",   "disconnect", "secret", "terminal", NULL};
+    static const char *const subs[] = {"listen", "stop",       "status", "list", "connect",  "login", "send",
+                                       "view",   "disconnect", "secret", "ask",  "terminal", NULL};
 
-    enum { LISTEN, STOP, STATUS, LIST, CONNECT, LOGIN, SEND, DISCONNECT, SECRET, TERMINAL };
+    enum { LISTEN, STOP, STATUS, LIST, CONNECT, LOGIN, SEND, VIEW, DISCONNECT, SECRET, ASK, TERMINAL };
 
-    static const int argc[] = {-1, 2, 2, 2, 3, 4, 4, 3, 3, 2};
-    static const char *const usage[] = {NULL,     "",       "", "", "name", "handle password", "handle source",
-                                        "handle", "prompt", ""};
+    static const int argc[] = {-1, 2, 2, 2, 3, 4, 4, -1, 3, 3, 3, 2};
+    static const char *const usage[] = {
+        NULL, "", "", "", "name", "handle password", "handle source", "handle", "handle", "prompt", "prompt", ""};
     App *app = (App *)cd;
     int k;
 
@@ -683,6 +1114,9 @@ int TuiAttach_Cmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *const ob
         Tcl_DictObjPut(NULL, d, Tcl_NewStringObj("attached", -1),
                        Tcl_NewBooleanObj(S.client != NULL && S.client->authed));
         Tcl_DictObjPut(NULL, d, Tcl_NewStringObj("auth", -1), Tcl_NewStringObj(S.server ? authNames[S.auth] : "", -1));
+        Tcl_DictObjPut(NULL, d, Tcl_NewStringObj("commands", -1), Tcl_NewBooleanObj(S.server && S.commands));
+        Tcl_DictObjPut(NULL, d, Tcl_NewStringObj("display", -1), Tcl_NewBooleanObj(S.server && S.display));
+        Tcl_DictObjPut(NULL, d, Tcl_NewStringObj("viewing", -1), Tcl_NewBooleanObj(S.viewer != NULL));
         Tcl_SetObjResult(interp, d);
         return TCL_OK;
     }
@@ -698,6 +1132,15 @@ int TuiAttach_Cmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *const ob
         return Request(interp, objv[2], "AUTH", objv[3], "OK");
     case SEND:
         return Request(interp, objv[2], "EVAL", objv[3], "RESULT");
+    case VIEW: {
+        Remote *r;
+        if ((objc != 3 && objc != 4) || (objc == 4 && strcmp(Tcl_GetString(objv[3]), "-takeover") != 0)) {
+            Tcl_WrongNumArgs(interp, 2, objv, "handle ?-takeover?");
+            return TCL_ERROR;
+        }
+        r = GetRemote(interp, objv[2]);
+        return r ? ViewRemote(interp, r, objc == 4) : TCL_ERROR;
+    }
     case DISCONNECT:
         if (!GetRemote(interp, objv[2])) {
             return TCL_ERROR;
@@ -715,6 +1158,8 @@ int TuiAttach_Cmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *const ob
         free(s);
         return TCL_OK;
     }
+    case ASK:
+        return Ask(interp, Tcl_GetString(objv[2]));
     case TERMINAL:
         Tcl_SetObjResult(interp, Tcl_NewBooleanObj(TuiPlatform_IsTerminal()));
         return TCL_OK;

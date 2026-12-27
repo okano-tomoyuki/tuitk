@@ -373,6 +373,27 @@ int TuiIpc_Recv(TuiIpcConn *c, char *buf, size_t n)
     }
 }
 
+int TuiIpc_WaitWithTerminal(TuiIpcConn *c, int ms)
+{
+    struct pollfd p[2];
+    int n, r = 0;
+    p[0].fd = c->fd;
+    p[1].fd = STDIN_FILENO;
+    p[0].events = p[1].events = POLLIN;
+    p[0].revents = p[1].revents = 0;
+    n = poll(p, 2, ms);
+    if (n < 0) {
+        return errno == EINTR ? 0 : -1;   /* 端末の大きさが変わった(SIGWINCH)など */
+    }
+    if (p[0].revents) {
+        r |= 1;
+    }
+    if (p[1].revents) {
+        r |= 2;
+    }
+    return r;
+}
+
 void TuiIpc_List(void (*fn)(void *cd, const char *name), void *cd)
 {
 #if ABSTRACT

@@ -1,11 +1,13 @@
 /*
  * tuish.c -- wishに相当するシェル。  使い方: tuish ?option ...? ?script.tcl ?arg ...??
  *                                           tuish --attach ?名前?
+ *                                           tuish --view ?名前?
  *
  * スクリプトは、OSの文字コードに関わらずUTF-8として読む(Tcl 9のtclshと同じ)。
  * 標準入力は画面の操作に使うため、対話は画面の中のコンソールで行う。スクリプトを渡さなければ、
  * wishと同じく空の窓とコンソールを開く。--consoleを付けると、F12でコンソールを開け閉めできる。
  * --allow-attach(かTUITK_OPTS=attach)を付けると、同じユーザーが別の端末から --attach でつなげる。
+ * TUITK_OPTS=display:名前で動かすと、画面は端末に出さず、別の端末から --view 名前 で繋いだ表示側に出す。
  * --optsは、環境変数TUITK_OPTSと同じ書き方の指定を、その後に重ねる。
  */
 #include <stdio.h>
@@ -19,12 +21,15 @@ static const char usage[] =
     "Runs a Tcl/Tk script in the terminal. Without a script, opens an empty window and a console.\n"
     "\n"
     "       %s --attach ?name?\n"
+    "       %s --view ?name?\n"
     "\n"
     "options:\n"
     "  --opts list           tuitk options, as in TUITK_OPTS (such as x11,root:zoomed), after those in TUITK_OPTS\n"
     "  --console             F12 opens and closes a console to run Tcl commands in the running script\n"
     "  --allow-attach[=name] let you attach to the running script from another terminal (also TUITK_OPTS=attach)\n"
     "  --attach ?name?       attach to a running program and run commands in it\n"
+    "  --view ?name?         show the screen of a program started with TUITK_OPTS=display:name\n"
+    "                        (Ctrl-] detaches; change it with TUITK_OPTS=detach-key:ctrl-x)\n"
     "  --help                show this message\n"
     "\n"
     "Attach needs TUITK_ATTACH_PASSWORD or TUITK_ATTACH_PASSWORD_FILE, or TUITK_OPTS=attach-auth:generate|none.\n";
@@ -43,7 +48,7 @@ int main(int argc, char **argv)
 {
     Tcl_Interp *interp;
     Tcl_Obj *args, *path = NULL;
-    int i, code, first = 1, console = 0, attach = 0;
+    int i, code, first = 1, console = 0, attach = 0, view = 0;
     const char *allow = NULL, *opts, *error;
 
     for (; first < argc && strncmp(argv[first], "--", 2) == 0; first++) {
@@ -69,20 +74,24 @@ int main(int argc, char **argv)
             allow = "on";
         } else if (strncmp(argv[first], "--allow-attach=", 15) == 0) {
             allow = argv[first] + 15;
-        } else if (strcmp(argv[first], "--attach") == 0) {
-            attach = 1;
+        } else if (strcmp(argv[first], "--attach") == 0 || strcmp(argv[first], "--view") == 0) {
+            attach = argv[first][2] == 'a';
+            view = !attach;
             first++;
             break;
         } else if (strcmp(argv[first], "--help") == 0) {
-            printf(usage, argv[0], argv[0]);
+            printf(usage, argv[0], argv[0], argv[0]);
             return 0;
         } else {
             fprintf(stderr, "%s: unknown option %s\n", argv[0], argv[first]);
-            fprintf(stderr, usage, argv[0], argv[0]);
+            fprintf(stderr, usage, argv[0], argv[0], argv[0]);
             return 2;
         }
     }
-    if (!allow) {
+    if (attach || view) {
+        /* 繋ぐ側は待ち受けない(podman execなどで、アプリと同じTUITK_OPTSを受け継いでいても) */
+        Tuitk_SetOptions("attach:,display:");
+    } else if (!allow) {
         allow = Tuitk_GetOption("attach");
     }
     Tcl_FindExecutable(argv[0]);
@@ -104,9 +113,10 @@ int main(int argc, char **argv)
         fprintf(stderr, "%s\n", Tcl_GetStringResult(interp));
         return 1;
     }
-    if (attach) {
+    if (attach || view) {
         Tcl_Obj *cmd = Tcl_NewListObj(0, NULL);
-        Tcl_ListObjAppendElement(NULL, cmd, Tcl_NewStringObj("::tuitk::attach::Client", -1));
+        Tcl_ListObjAppendElement(NULL, cmd,
+                                 Tcl_NewStringObj(view ? "::tuitk::attach::View" : "::tuitk::attach::Client", -1));
         Tcl_ListObjAppendElement(NULL, cmd, first < argc ? External(argv[first]) : Tcl_NewObj());
         if (Tcl_EvalObjEx(interp, cmd, TCL_EVAL_GLOBAL) != TCL_OK) {
             fprintf(stderr, "%s: %s\n", argv[0], Tcl_GetStringResult(interp));
@@ -128,7 +138,7 @@ int main(int argc, char **argv)
         fprintf(stderr, "%s\n", Tcl_GetStringResult(interp));
         return 1;
     }
-    if (attach) {
+    if (attach || view) {
         code = TCL_OK;
     } else if (first < argc) {
         path = External(argv[first]);

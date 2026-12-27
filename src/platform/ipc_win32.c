@@ -365,6 +365,14 @@ TuiIpcConn *TuiIpc_Connect(const char *name, char *err, size_t errlen)
     return c;
 }
 
+/* 表示側(--view)は、まだWindowsでは使えない */
+int TuiIpc_WaitWithTerminal(TuiIpcConn *c, int ms)
+{
+    (void)c;
+    (void)ms;
+    return -1;
+}
+
 int TuiIpc_Recv(TuiIpcConn *c, char *buf, size_t n)
 {
     DWORD got = 0;

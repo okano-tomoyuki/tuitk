@@ -627,6 +627,7 @@ void TuiWin_Destroy(Win *w)
         TuiApp_Relayout(app);
     } else if (current == app) {
         current = NULL;
+        TuiAttach_AppGone(app);
         if (app->idlePending) {
             Tcl_CancelIdleCall(UpdateIdle, app);
             app->idlePending = 0;
@@ -1196,19 +1197,21 @@ static void RegisterWidgets(App *app, const WidgetClass *wc)
 
 /*
  * Tkと同じく、変数argvからTk自身の引数(-name、-geometryなど)を取り出し、残りをargvとargcに戻す。
- * -nameと-geometryは効かせ、-display、-sync、-use、-visual、-colormapは受け取って捨てる(端末には無い)。
+ * -name、-geometry、-display(TUITK_OPTSのdisplayと同じ。X11の":0"などは捨てる)は効かせ、-sync、-use、-visual、
+ * -colormapは受け取って捨てる(端末には無い)。
  * 見つけた値は、ckallocした文字列で返す。
  */
 static int ParseTkArgs(Tcl_Interp *interp, char **name, char **geometry)
 {
-    const char *nameArg = NULL, *geometryArg = NULL, *ignored = NULL;
+    const char *nameArg = NULL, *geometryArg = NULL, *displayArg = NULL, *ignored = NULL;
     int sync = 0, code = TCL_OK;
     Tcl_Size objc;
     Tcl_Obj **objv, **rest = NULL, *value, *parse;
+    Tcl_DString opt;
     const Tcl_ArgvInfo table[] = {
         {TCL_ARGV_CONSTANT, "-sync", (void *)1, &sync, "Use synchronous mode for display server", NULL},
         {TCL_ARGV_STRING, "-colormap", NULL, &ignored, "Colormap for main window", NULL},
-        {TCL_ARGV_STRING, "-display", NULL, &ignored, "Display to use", NULL},
+        {TCL_ARGV_STRING, "-display", NULL, &displayArg, "Display to use", NULL},
         {TCL_ARGV_STRING, "-geometry", NULL, &geometryArg, "Initial geometry for window", NULL},
         {TCL_ARGV_STRING, "-name", NULL, &nameArg, "Name to use for application", NULL},
         {TCL_ARGV_STRING, "-visual", NULL, &ignored, "Visual for main window", NULL},
@@ -1233,6 +1236,22 @@ static int ParseTkArgs(Tcl_Interp *interp, char **name, char **geometry)
     } else {
         Tcl_SetVar2Ex(interp, "argv", NULL, Tcl_NewListObj(objc - 1, rest + 1), TCL_GLOBAL_ONLY);
         Tcl_SetVar2Ex(interp, "argc", NULL, Tcl_NewWideIntObj((Tcl_WideInt)(objc - 1)), TCL_GLOBAL_ONLY);
+        if (displayArg && *displayArg && !strchr(displayArg, ':')) {
+            /* TUITK_OPTS=display:名前と同じ。X11の書き方(":0"など)は、今まで通り無視して、この端末に出す */
+            if (strchr(displayArg, ',')) {
+                Tcl_SetObjResult(interp, Tcl_ObjPrintf("bad display name \"%s\"", displayArg));
+                Tcl_DecrRefCount(parse);
+                if (rest) {
+                    ckfree((char *)rest);
+                }
+                return TCL_ERROR;
+            }
+            Tcl_DStringInit(&opt);
+            Tcl_DStringAppend(&opt, "display:", -1);
+            Tcl_DStringAppend(&opt, displayArg, -1);
+            Tuitk_SetOptions(Tcl_DStringValue(&opt));
+            Tcl_DStringFree(&opt);
+        }
         *name = nameArg && *nameArg ? Dup(nameArg) : NULL;
         *geometry = geometryArg ? Dup(geometryArg) : NULL;
     }
@@ -1406,6 +1425,12 @@ int Tuitk_Init(Tcl_Interp *interp)
         if (code != TCL_OK) {
             return TCL_ERROR;
         }
+    }
+    if (!Tcl_IsSafe(interp) && TuiOpts_Get("display") && !TuiOpts_Is("display", "off") &&
+        Tcl_Eval(interp, "::tuitk::attach::Display") != TCL_OK) {
+        /* 表示側を受けられなければ、画面を誰にも見せられない(Tkの"couldn't connect to display"に当たる) */
+        Tcl_SetObjResult(interp, Tcl_ObjPrintf("couldn't accept a display: %s", Tcl_GetStringResult(interp)));
+        return TCL_ERROR;
     }
     Tcl_ResetResult(interp);
     if (Tcl_PkgProvide(interp, "Tk", tkPatchLevel) != TCL_OK) {

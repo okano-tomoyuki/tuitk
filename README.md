@@ -22,6 +22,9 @@ Windows and macOS — over SSH, in containers, on embedded boards — with windo
   It can also show the screen in a browser (prototype).
 - **Change it while it runs.** Attach to a running program from another terminal and run Python or Tcl in it:
   change widgets, inspect variables and call functions without restarting.
+- **Run it as a service.** With `TUITK_OPTS=display:name`, a program needs no terminal. Show its screen over SSH
+  with `--view name`, and detach with Ctrl-] to leave it running
+  ([Showing the screen in another terminal](docs/usage.md#showing-the-screen-in-another-terminal)).
 
 ## Change it while it runs
 

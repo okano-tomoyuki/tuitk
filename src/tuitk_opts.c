@@ -29,6 +29,8 @@ static const OptDef defs[] = {
     {"cell-pixels", NULL, 0, "TUITK_CELL_PIXELS"},
     {"colors", "truecolor 256 16 8 0", 0, "TUITK_COLORS"},
     {"console", "new", 0, "TUITK_CONSOLE"},
+    {"detach-key", NULL, 0, NULL},
+    {"display", NULL, 0, NULL},
     {"graphics", "auto sixel off", 0, "TUITK_GRAPHICS"},
     {"max-fps", NULL, 0, "TUITK_MAX_FPS"},
     {"output", "pass", 0, "TUITK_OUTPUT"},

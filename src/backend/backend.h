@@ -90,10 +90,19 @@ extern const TuiBackend tuiAnsiBackend;       /* POSIXのみ */
 extern const TuiBackend tuiConsoleBackend;    /* Windowsのみ */
 extern const TuiBackend tuiHeadlessBackend;
 extern const TuiBackend tuiWebBackend;        /* ブラウザ */
+extern const TuiBackend tuiDisplayBackend;    /* 別の端末の表示側(TUITK_OPTS=display) */
+
+/* displayのバックエンドに、表示側が繋がった(sendで端末へ送る並びを渡す)、離れた、入力が届いた、大きさが変わった。
+ * colorsとutf8は表示側の端末のもの(TuiVtOut_Initと同じ)。大きさが0なら今の大きさのまま */
+void TuiDisplay_Attach(void (*send)(const char *data, size_t n), int w, int h, int colors, int utf8);
+void TuiDisplay_Detach(void);
+int TuiDisplay_Attached(void);
+void TuiDisplay_Input(const char *data, size_t n);
+void TuiDisplay_Resize(int w, int h);
 
 /* tuitkの指定(TUITK_OPTSと--opts。src/tuitk_opts.c)。指定の値か、無ければNULL */
 const char *TuiOpts_Get(const char *name);
-int TuiOpts_Is(const char *name, const char *value);    /* 指定がvalueか */
+int TuiOpts_Is(const char *name, const char *value); /* 指定がvalueか */
 
 /* headlessの画面の大きさ。画面を閉じるまで有効。0ならTUITK_OPTSのsizeに従う */
 void TuiHeadless_SetSize(int w, int h);

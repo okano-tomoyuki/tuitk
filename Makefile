@@ -43,7 +43,7 @@ else
 endif
 
 SRC = $(wildcard src/*.c) $(wildcard src/widgets/*.c) \
-      src/backend/backend_$(SCREEN).c src/backend/backend_headless.c src/backend/backend_web.c \
+      src/backend/backend_$(SCREEN).c src/backend/backend_headless.c src/backend/backend_web.c src/backend/backend_display.c \
       src/backend/vtin.c src/backend/vtout.c \
       src/platform/platform_$(PLATFORM).c src/platform/ipc_$(PLATFORM).c
 OBJ = $(SRC:%.c=$(BUILD)/%.o)

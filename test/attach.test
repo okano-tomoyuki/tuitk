@@ -48,7 +48,7 @@ test attach-1.1 {名前を確かめ、パスワードの決め方が無ければ
         [catch {tuitk::attach listen [string repeat a 41] -password x} m3] \
         [catch {tuitk::attach listen $attachName} m4] [string match "attach needs a password*" $m4] \
         [tuitk::attach status]
-} -cleanup {attachCleanup} -result {1 {bad name "a b": use 1 to 40 letters, digits, '.', '_' or '-'} 1 1 1 1 {listening 0 name {} attached 0 auth {}}}
+} -cleanup {attachCleanup} -result {1 {bad name "a b": use 1 to 40 letters, digits, '.', '_' or '-'} 1 1 1 1 {listening 0 name {} attached 0 auth {} commands 0 display 0 viewing 0}}
 
 test attach-1.2 {待ち受けを始めると一覧に出て、止めると消える。二重には始められない} -body {
     tuitk::attach listen $attachName -password secret
@@ -56,7 +56,7 @@ test attach-1.2 {待ち受けを始めると一覧に出て、止めると消え
                [catch {tuitk::attach listen other -password x} m] $m]
     tuitk::attach stop
     lappend attachR [tuitk::attach status] [expr {$attachName in [tuitk::attach list]}]
-} -cleanup {attachCleanup} -result [list [list listening 1 name $attachName attached 0 auth password] 1 1 {already accepting attach} {listening 0 name {} attached 0 auth {}} 0]
+} -cleanup {attachCleanup} -result [list [list listening 1 name $attachName attached 0 auth password commands 1 display 0 viewing 0] 1 1 {already accepting attach} {listening 0 name {} attached 0 auth {} commands 0 display 0 viewing 0} 0]
 
 test attach-1.3 {名前を省くと「アプリの名前-pid」で待ち受ける} -body {
     set attachStarted [::tuitk::attach::Start on "" secret]
@@ -75,7 +75,8 @@ printed} 42 {1 {invalid command name "nosuch"
 
 test attach-2.2 {つないでいる間は画面の右下に出す} -body {
     tuitk::attach listen $attachName -password secret
-    lassign [attachRun "lindex \[tuitk::screen\] end\n" secret] attachCode attachLast
+    # 認証の直後に届いた命令は、右下を描き直す前に評価されることがある(描き直しはアイドルのとき)
+    lassign [attachRun "update idletasks; lindex \[tuitk::screen\] end\n" secret] attachCode attachLast
     # 切れたことに待ち受け側が気づくまで(Windowsでは一定の間隔で確かめる)
     after 200 {set ::attachWait 1}
     vwait ::attachWait
@@ -89,7 +90,7 @@ test attach-2.3 {パスワードが違えば1秒待たせて断る。待ち受�
     lappend attachR [expr {[clock milliseconds] - $attachT >= 900}] [tuitk::attach status]
     tuitk::attach stop
     lappend attachR [attachRun "expr 1\n" secret]
-} -cleanup {attachCleanup} -result [list 1 {wrong password} 1 [list listening 1 name $attachName attached 0 auth password] [list 1 "no program is accepting attach as \"$attachName\""]]
+} -cleanup {attachCleanup} -result [list 1 {wrong password} 1 [list listening 1 name $attachName attached 0 auth password commands 1 display 0 viewing 0] [list 1 "no program is accepting attach as \"$attachName\""]]
 
 test attach-2.4 {パスワードなし、自動生成。自動生成したものは画面に出し、つなぐと消す} -body {
     tuitk::attach listen $attachName -auth none
@@ -115,3 +116,72 @@ test attach-2.6 {つないだ側のexit、quit、detachは切るだけで、つ�
                      [attachRun "detach 2\n" secret] [attachRun "exit abc\n" secret]]
     lappend attachR [info commands ::quit] [info commands ::detach] [llength [info commands ::exit]]
 } -cleanup {attachCleanup} -result {{3 bye} {0 {}} {2 {}} {1 {expected integer but got "abc"}} {} {} 1}
+
+# ---------------------------------------------------------------- 表示側(TUITK_OPTS=display、tuish --view)
+
+# 子のプロセスでtuishを動かし、{終了コード 出力}を返す。optsは子のTUITK_OPTS。このプロセスはイベントループを回して
+# 待ち受け側を務める
+proc displayRun {opts args} {
+    set saved [array get ::env TUITK_OPTS]
+    set ::env(TUITK_OPTS) $opts
+    set f [open |[list [info nameofexecutable] {*}$args 2>@1] r+]
+    array unset ::env TUITK_OPTS
+    array set ::env $saved
+    fconfigure $f -encoding utf-8 -translation {auto lf} -blocking 0
+    chan close $f write
+    set ::attachOut ""
+    set ::attachDone 0
+    fileevent $f readable [list apply {{f} {
+        append ::attachOut [read $f]
+        if {[eof $f]} {set ::attachDone 1}
+    }} $f]
+    set timer [after 20000 {set ::attachDone timeout}]
+    vwait ::attachDone
+    after cancel $timer
+    fconfigure $f -blocking 1
+    set code 0
+    if {[catch {close $f} msg opts2]} {
+        set code [lindex [dict get $opts2 -errorcode] 2]
+        if {$code eq ""} {set code 1}
+    }
+    list $code [regsub -all -line {^\S*tuish(\.exe)?: } [string trimright $::attachOut \n] ""]
+}
+
+test attach-3.1 {表示側と命令は、同じ名前なら後から足せる。違う名前や二重には始められない} -body {
+    tuitk::attach listen $attachName -commands 0 -display 1 -auth none
+    set attachR [list [dict filter [tuitk::attach status] key commands display] \
+                     [catch {tuitk::attach listen $attachName -display 1 -auth none} m] $m \
+                     [catch {tuitk::attach listen other -auth none} m] $m]
+    tuitk::attach listen $attachName -password ignored
+    lappend attachR [dict filter [tuitk::attach status] key commands display auth] \
+        [catch {tuitk::attach listen $attachName -commands 0 -display 0} m] $m
+} -cleanup {attachCleanup} -result [list {commands 0 display 1} 1 {already accepting attach} 1 "already accepting attach as \"$attachName\"" {auth none commands 1 display 1} 1 {nothing to accept: give -commands or -display}]
+
+test attach-3.2 {表示側だけを受けているときは、命令を断る。名前を省くと、待ち受けている名前を使う} -body {
+    tuitk::attach listen $attachName -commands 0 -display 1 -auth none
+    set attachR [attachRun "expr 1\n"]
+    lappend attachR [::tuitk::attach::Name on]
+} -cleanup {attachCleanup} -result [list 1 {this program does not accept commands (start it with TUITK_OPTS=attach)} $attachName]
+
+test attach-3.3 {表示側は端末が要る(Windowsではまだ使えない)。切り離しのキーの指定を確かめる。待ち受けていない名前には繋げない} -body {
+    tuitk::attach listen $attachName -commands 0 -display 1 -auth none
+    list [displayRun "" --view $attachName] [displayRun detach-key:x --view $attachName] \
+        [displayRun "" --view $attachName-none]
+} -cleanup {attachCleanup} -result [list {*}[expr {$tcl_platform(platform) eq "windows"
+    ? [lrepeat 2 {1 {--view is not available on Windows yet}}]
+    : [list {1 {--view needs a terminal}} {1 {bad detach-key "x": use ctrl- and a key, such as ctrl-], or off}}]}] \
+    [list 1 "no program is accepting attach as \"$attachName-none\""]]
+
+test attach-3.4 {-displayは、TUITK_OPTSのdisplayと同じ。X11の書き方は無視し、名前でないものは断る} -body {
+    set attachT [makeFile {
+        puts [list [tuitk::option display] [dict get [tuitk::attach status] display] [winfo screenwidth .]x[winfo screenheight .]]
+        exit
+    } display.tcl]
+    list [displayRun attach-auth:none,size:50x10 $attachT -display $attachName-arg] \
+        [displayRun backend:headless $attachT -display :0] [displayRun "" $attachT -display a,b] \
+        [displayRun display:$attachName-env $attachT]
+} -cleanup {attachCleanup; removeFile display.tcl} -result [list [list 0 "$attachName-arg 1 50x10"] {0 {{} 0 80x24}} {1 {bad display name "a,b"}} {1 {couldn't accept a display: attach needs a password: set TUITK_ATTACH_PASSWORD or TUITK_ATTACH_PASSWORD_FILE, or set TUITK_ATTACH_AUTH to generate or none}}]
+
+test attach-3.5 {引き継ぐか尋ねるときの、最後の入力からの時間} -body {
+    lmap t {0 1 59 60 61 3599 3600 7300 86400 200000} {::tuitk::attach::Ago $t}
+} -result {{0 seconds ago} {1 second ago} {59 seconds ago} {1 minute ago} {1 minute ago} {59 minutes ago} {1 hour ago} {2 hours ago} {1 day ago} {2 days ago}}
