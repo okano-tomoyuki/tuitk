@@ -123,6 +123,14 @@ def _patch_backend_tk(mod):
             return getattr(original_tkagg, name)
 
         @staticmethod
+        def blit(interp, *args):
+            # ここへ来るのは、matplotlibの版が変わって、差し替えた_blitを通らなくなったとき。
+            # 本物のTkの関数をtuitkのインタプリタで呼ぶと落ちるので、説明付きのエラーにする。
+            if interp in _loader._interps:
+                raise NotImplementedError("tuitkinter does not support drawing figures with this version of matplotlib")
+            return original_tkagg.blit(interp, *args)
+
+        @staticmethod
         def enable_dpi_awareness(frame, interp):
             if interp in _loader._interps:
                 return False
