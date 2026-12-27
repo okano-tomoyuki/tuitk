@@ -115,6 +115,7 @@ tuitk is in early development. Bug reports and feedback are welcome.
 
 - [Using tuitk](docs/usage.md): terminals, keys, windows, images, canvas, the browser backend, environment variables
 - [Using tuitk from Python](docs/python.md): installing, running, replacing the import, Pillow and matplotlib
+- [Libraries built on tkinter](docs/compatibility.md): CustomTkinter, tksheet, matplotlib and others, checked by hand
 - [Designer](docs/designer.md): an editor for screens, and using it from Vim (in development)
 - [Development](docs/development.md): building, tests, formatting
 - [Changelog](CHANGELOG.md)
