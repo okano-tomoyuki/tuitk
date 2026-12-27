@@ -730,6 +730,8 @@ class Display(unittest.TestCase):
     APP = """
         import sys, tkinter as tk
         r = tk.Tk(screenName=sys.argv[1])
+        lab = tk.Label(r, text="hello")
+        lab.pack()
         e = tk.Entry(r)
         e.pack()
         e.focus()
@@ -755,7 +757,7 @@ class Display(unittest.TestCase):
         with open(path, "w", encoding="utf-8") as f:
             f.write(textwrap.dedent(self.APP))
         self.env = dict(os.environ, PYTHONPATH=PACKAGE, TERM="xterm-256color", PYTHONIOENCODING="utf-8",
-                        TUITK_OPTS="attach-auth:none,taskbar:off")
+                        TUITK_OPTS="attach,attach-auth:none,taskbar:off")
         self.app = subprocess.Popen([sys.executable, "-m", "tuitkinter", path, self.name], env=self.env,
                                     stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                     encoding="utf-8")
@@ -888,6 +890,36 @@ class Display(unittest.TestCase):
         self.assertIn(b"[detached from", out)
         for m in (m1, m2):
             self.close(m)
+
+    def command(self, source):
+        """アプリに--attachで繋ぎ、Pythonのsourceを実行して、標準出力を返す"""
+        env = dict(self.env, TUITK_OPTS="attach-auth:none")
+        p = subprocess.run([sys.executable, "-m", "tuitkinter", "--attach", self.name], input=source, env=env,
+                           capture_output=True, encoding="utf-8", timeout=30)
+        return p.stdout.strip()
+
+    def test_not_drawn_while_detached(self):
+        # 表示側がいない間は画面を組み立てない(tuitk::screenは最後に描いたまま)。配置は続ける
+        shown = "print(*['%s' in str(r.tk.call('tuitk::screen')) for s in ('hello', 'changed')], e.winfo_width() > 1)"
+        look = lambda: self.command(shown.replace("'%s'", "s") + "\n")
+        self.assertEqual(look(), "False False True")
+        p, master = self.view()
+        self.assertEqual(self.expect("size"), "size 60x12")
+        self.read(master, b"hello")
+        self.assertEqual(look(), "True False True")
+        os.write(master, b"\035")
+        self.read(master, b"]\r")
+        self.assertEqual(p.wait(10), 0)
+        self.close(master)
+        self.command("lab.config(text='changed'); r.update()\n")
+        self.assertEqual(look(), "True False True")
+        p, master = self.view()                                   # 繋がったら全体を描く
+        self.read(master, b"changed")
+        self.assertEqual(look(), "False True True")
+        os.write(master, b"\035")
+        self.read(master, b"]\r")
+        self.assertEqual(p.wait(10), 0)
+        self.close(master)
 
     def test_unknown_size(self):
         # シリアルの線のように端末の大きさが分からなければ(0x0)、表示側のsizeの指定を使う
