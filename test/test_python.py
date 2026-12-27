@@ -760,6 +760,8 @@ class Display(unittest.TestCase):
                                     stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                     encoding="utf-8")
         self.lines = queue.Queue()
+        self.out = {}
+        self.cond = threading.Condition()
         threading.Thread(target=lambda: [self.lines.put(l.strip()) for l in self.app.stdout], daemon=True).start()
         self.assertEqual(self.expect("ready"), "ready")
         self.assertEqual(self.expect("size"), "size 80x24")       # 表示側が繋がるまでは、sizeの既定の大きさ
@@ -784,29 +786,49 @@ class Display(unittest.TestCase):
                 return line
 
     def view(self, cols=60, rows=12, name=None, opts=""):
-        """表示側を端末(pty)の中で動かす。(プロセス, 端末の親の側)を返す"""
-        import fcntl, pty, struct, termios
+        """表示側を端末(pty)の中で動かす。(プロセス, 端末の親の側)を返す。端末への出力は裏で読み続ける(読まずに
+        おくと、表示側が端末への書き込みで止まり、キーを読まなくなる。macOSのptyは溜められる量が小さい)"""
+        import fcntl, pty, struct, termios, threading
         master, slave = pty.openpty()
         fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", rows, cols, 0, 0))
         env = dict(self.env, TUITK_OPTS=opts + ",display:" + self.name)   # 受け継いだdisplayでは待ち受けない
         p = subprocess.Popen([sys.executable, "-m", "tuitkinter", "--view", self.name if name is None else name],
                              env=env, stdin=slave, stdout=slave, stderr=slave, close_fds=True)
         os.close(slave)
+        state = self.out[master] = {"data": b"", "pos": 0, "closed": False}
+
+        def drain():
+            while True:
+                try:
+                    chunk = os.read(master, 65536)
+                except OSError:
+                    chunk = b""
+                with self.cond:
+                    state["data"] += chunk
+                    state["closed"] = not chunk
+                    self.cond.notify_all()
+                if not chunk:
+                    return
+        state["thread"] = threading.Thread(target=drain, daemon=True)
+        state["thread"].start()
         return p, master
 
     def read(self, master, until, timeout=20):
-        """端末に、untilが届くか閉じられるまで読む"""
-        import select, time
-        data, end = b"", time.time() + timeout
-        while until not in data and time.time() < end and select.select([master], [], [], 0.5)[0]:
-            try:
-                chunk = os.read(master, 65536)
-            except OSError:
-                break
-            if not chunk:
-                break
-            data += chunk
+        """前に読んだところから、端末にuntilが届くか閉じられるまで待ち、その間に届いたものを返す"""
+        import time
+        state, end = self.out[master], time.time() + timeout
+        with self.cond:
+            while (until not in state["data"][state["pos"]:] and not state["closed"]
+                   and self.cond.wait(max(0, end - time.time()))):
+                pass
+            data = state["data"][state["pos"]:]
+            state["pos"] = len(state["data"])
         return data
+
+    def close(self, master):
+        """表示側が終わった後に、端末の親の側を閉じる"""
+        self.out[master]["thread"].join(10)
+        os.close(master)
 
     def resize(self, master, cols, rows):
         import fcntl, struct, termios
@@ -823,7 +845,7 @@ class Display(unittest.TestCase):
         os.write(master, b"\035")                                # Ctrl-]で離れる。アプリは動き続ける
         out = self.read(master, b"]\r")
         self.assertEqual((p.wait(10), out.rstrip().endswith(b"[detached from %s]" % self.name.encode())), (0, True), out)
-        os.close(master)
+        self.close(master)
         self.assertIsNone(self.app.poll())
         p, master = self.view(40, 10)                             # 繋ぎ直せる
         self.assertEqual(self.expect("size"), "size 40x10")
@@ -832,7 +854,7 @@ class Display(unittest.TestCase):
         out = self.read(master, b"exited]")
         self.assertEqual((p.wait(10), out.rstrip().endswith(b"[%s: the program exited]" % self.name.encode())), (0, True),
                          out)
-        os.close(master)
+        self.close(master)
         self.assertEqual(self.app.wait(10), 0)
 
     def test_take_over_and_detach_key(self):
@@ -848,7 +870,7 @@ class Display(unittest.TestCase):
         os.write(m3, b"n\r")
         self.read(m3, b"never")
         self.assertEqual(third.wait(10), 0)
-        os.close(m3)
+        self.close(m3)
         os.write(m1, b"ok\r")
         self.assertEqual(self.expect("entry"), "entry ok")
         second, m2 = self.view(50, 15, opts="detach-key:ctrl-g")  # Enterだけで引き継ぐ
@@ -859,22 +881,13 @@ class Display(unittest.TestCase):
         self.assertEqual((first.wait(10), b"another viewer took over" in out), (0, True), out)
         self.read(m2, b"\033[?1049h")
         os.write(m2, b"x\035y\r")                               # 切り離しのキーでなければ、そのまま届く(Entryは
-        try:
-            entry = self.expect("entry")                          # 制御文字を入れない)
-        except AssertionError:
-            import termios
-            a = termios.tcgetattr(m2)
-            shown = self.read(m2, b"never", 2)
-            self.app.kill()
-            self.fail("no input reached the program (icanon %s, icrnl %s); the program wrote %r; the viewer printed %r"
-                      % (bool(a[3] & termios.ICANON), bool(a[0] & termios.ICRNL), self.app.stderr.read(), shown[-300:]))
-        self.assertEqual(entry, "entry okxy")
+        self.assertEqual(self.expect("entry"), "entry okxy")      # 制御文字を入れない)
         os.write(m2, b"\033[103;5u")                             # Kittyの方式で届いたCtrl-gでも離れる
         out = self.read(m2, b"]\r")
         self.assertEqual(second.wait(10), 0, out)
         self.assertIn(b"[detached from", out)
         for m in (m1, m2):
-            os.close(m)
+            self.close(m)
 
     def test_unknown_size(self):
         # シリアルの線のように端末の大きさが分からなければ(0x0)、表示側のsizeの指定を使う
@@ -884,7 +897,7 @@ class Display(unittest.TestCase):
         os.write(master, b"\035")
         self.read(master, b"]\r")
         self.assertEqual(p.wait(10), 0)
-        os.close(master)
+        self.close(master)
 
     def test_refuse(self):
         rc, out, err = run("", module=["--view", "pyview-none-%d" % os.getpid()])
