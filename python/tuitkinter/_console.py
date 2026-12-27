@@ -136,7 +136,7 @@ def bind_key():
 
 def attach_client(name):
     """別の端末で動いているプログラムにつなぐ(python -m tuitkinter --attach)。終了コードを返す。"""
-    _loader.attach = None    # つなぐ側の画面はtuitkで出すが、自分は待ち受けない
+    _loader.attach = False   # つなぐ側の画面はtuitkで出すが、自分は待ち受けない
     from . import Tk, TclError
     root = Tk()
     try:

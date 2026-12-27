@@ -26,9 +26,7 @@ set webApp [makeFile {
 # 子プロセスを起動し、表示されたURLからホスト、番号、合言葉を返す。
 proc webStart {} {
     set saved [array get ::env TUITK_*]
-    set ::env(TUITK_BACKEND) web
-    set ::env(TUITK_WEB) 127.0.0.1:0
-    unset -nocomplain ::env(TUITK_SIZE)
+    set ::env(TUITK_OPTS) backend:web,web:127.0.0.1:0
     set ::child [open |[list [info nameofexecutable] $::webApp 2>@1] r+]
     array unset ::env TUITK_*
     array set ::env $saved
@@ -242,8 +240,7 @@ test web-1.9 {終了をブラウザに伝える} -body {
 
 test web-1.10 {待ち受けられなければエラー} -body {
     set saved [array get ::env TUITK_*]
-    set ::env(TUITK_BACKEND) web
-    set ::env(TUITK_WEB) 256.0.0.1:1
+    set ::env(TUITK_OPTS) backend:web,web:256.0.0.1:1
     set f [open |[list [info nameofexecutable] $::webApp 2>@1] r]
     array unset ::env TUITK_*
     array set ::env $saved

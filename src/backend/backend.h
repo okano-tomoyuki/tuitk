@@ -91,7 +91,11 @@ extern const TuiBackend tuiConsoleBackend;    /* Windowsのみ */
 extern const TuiBackend tuiHeadlessBackend;
 extern const TuiBackend tuiWebBackend;        /* ブラウザ */
 
-/* headlessの画面の大きさ。画面を閉じるまで有効。0なら環境変数TUITK_SIZEに従う */
+/* tuitkの指定(TUITK_OPTSと--opts。src/tuitk_opts.c)。指定の値か、無ければNULL */
+const char *TuiOpts_Get(const char *name);
+int TuiOpts_Is(const char *name, const char *value);    /* 指定がvalueか */
+
+/* headlessの画面の大きさ。画面を閉じるまで有効。0ならTUITK_OPTSのsizeに従う */
 void TuiHeadless_SetSize(int w, int h);
 
 /* このOSで使えるバックエンドの一覧(NULL終端)。先頭が既定。src/platformで定義する。 */

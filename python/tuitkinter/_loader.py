@@ -38,6 +38,21 @@ if not os.path.exists(LIBRARY):
     raise ImportError("%s is missing (this tuitkinter was built without Tcl %s support)"
                       % (LIBRARY, _tkinter.TCL_VERSION))
 _lib = ctypes.CDLL(LIBRARY)
+_lib.Tuitk_SetOptions.argtypes = _lib.Tuitk_GetOption.argtypes = [ctypes.c_char_p]
+_lib.Tuitk_SetOptions.restype = _lib.Tuitk_GetOption.restype = ctypes.c_char_p
+
+
+def option(name):
+    """tuitkの指定(TUITK_OPTSと--opts)の値。無ければNone。"""
+    value = _lib.Tuitk_GetOption(name.encode())
+    return value.decode() if value is not None else None
+
+
+def set_options(text):
+    """TUITK_OPTSと同じ書き方の指定を、その後に重ねる(--opts)。誤りがあればValueError。Tk()より前に呼ぶ。"""
+    error = _lib.Tuitk_SetOptions(text.encode())
+    if error is not None:
+        raise ValueError(error.decode())
 
 
 # ------------------------------------------------ _tkinterの代わりに見せるもの
@@ -70,12 +85,12 @@ def pixelcell(width=None, height=None):
     _cell = (width, height)
 
 
-# python -m tuitkinter --root で指定した、最初の窓の状態(normal、zoomed、fullscreen)。Noneなら環境変数TUITK_ROOTに従う
+# python -m tuitkinter --root で指定した、最初の窓の状態(normal、zoomed、fullscreen)。NoneならTUITK_OPTSのrootに従う
 root_state = None
 load_hooks = []     # Tkを読み込むたびに、Tclのインタプリタを渡して呼ぶ(testingが使う)
 _interps = set()    # tuitkを読み込んだインタプリタのアドレス(interpaddr)
-# 別の端末からつなげるようにするか(--allow-attach、環境変数TUITK_ATTACH)。onか名前。Noneならしない
-attach = os.environ.get("TUITK_ATTACH") or None
+# 別の端末からつなげるようにするか(--allow-attach)。onか名前。NoneならTUITK_OPTSのattachに従い、Falseならしない
+attach = None
 
 
 def ours(tk):
@@ -100,22 +115,23 @@ def _load_tk(tk):
     tk.call("trace", "add", "command", ".", "delete", _QUIT)
     for hook in list(load_hooks):
         hook(tk)
-    if attach:
-        _start_attach(tk)
+    name = option("attach") if attach is None else attach
+    if name:
+        _start_attach(tk, name)
 
 
-def _start_attach(tk):
+def _start_attach(tk, name):
     """最初のTkで、別の端末からつなげるようにする。評価はPythonで、__main__の名前空間で行う。"""
     global attach
     from . import _console
-    name, attach = attach, None   # 2つ目のTk()では待ち受けない
+    attach = False   # 2つ目のTk()では待ち受けない
     password = os.environ.get("TUITK_ATTACH_PASSWORD", "")
     path = os.environ.get("TUITK_ATTACH_PASSWORD_FILE", "")
     if not password and path:
         with open(path, encoding="utf-8") as f:
             password = f.readline().rstrip("\r\n")
     _console.install(tk)
-    tk.call("::tuitk::attach::Start", name, os.environ.get("TUITK_ATTACH_AUTH", ""), password)
+    tk.call("::tuitk::attach::Start", name, option("attach-auth") or "", password)
 
 
 _shim = types.ModuleType("_tkinter", _tkinter.__doc__)

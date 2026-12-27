@@ -4,7 +4,7 @@
  * HTTPとWebSocketを自分で話し、変化したセルをJSONでブラウザへ送る。ブラウザからは、キーや
  * マウスを1行の文字列で受け取る。ソケットはTclのチャネルで扱うので、OSごとの違いはTclに任せる。
  *
- *   TUITK_WEB=host:port   待ち受ける場所。既定は127.0.0.1:8080。portが0なら空いている番号
+ *   TUITK_OPTS=web:host:port   待ち受ける場所。既定は127.0.0.1:8080。portが0なら空いている番号
  *
  * 起動のたびに乱数の合言葉を作り、URLに付けて標準エラーに出す。合言葉の無い接続は断る。
  * 同時につなげるのは1つだけで、新しい接続が来たら古い方を切る。ブラウザがつながる前でも
@@ -753,7 +753,7 @@ static void OnTclExit(ClientData cd)
 
 static int Start(char *err, size_t errlen)
 {
-    const char *env = getenv("TUITK_WEB"), *size = getenv("TUITK_SIZE");
+    const char *env = TuiOpts_Get("web"), *size = TuiOpts_Get("size");
     char host[256] = "127.0.0.1", *colon;
     unsigned char rnd[16];
     int port = 8080, i, w, h;
@@ -761,7 +761,7 @@ static int Start(char *err, size_t errlen)
 
     if (env && *env) {
         if (strlen(env) >= sizeof host) {
-            snprintf(err, errlen, "TUITK_WEB is too long");
+            snprintf(err, errlen, "the web option is too long");
             return 1;
         }
         strcpy(host, env);

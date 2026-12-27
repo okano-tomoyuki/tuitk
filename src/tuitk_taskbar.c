@@ -165,7 +165,7 @@ static void Cycle(App *app, int step)
 
 void TuiTaskbar_Init(App *app)
 {
-    const char *s = getenv("TUITK_TASKBAR");
+    const char *s = TuiOpts_Get("taskbar");
     app->taskbar = s && strcmp(s, "on") == 0 ? TASKBAR_ON : s && strcmp(s, "off") == 0 ? TASKBAR_OFF : TASKBAR_AUTO;
 }
 

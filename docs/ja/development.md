@@ -20,7 +20,7 @@ pkg-configでのTclの名前が違う環境では、`make TCL_PC=tcl86`のよう
 
 ## テスト
 
-- `make test`は、Tclのテストを画面を持たないバックエンドで実行します(`TUITK_BACKEND=headless`、`TUITK_SIZE=80x24`)。
+- `make test`は、Tclのテストを画面を持たないバックエンドで実行します(`TUITK_OPTS=backend:headless,size:80x24`)。
 - `make SAN=1 test`は、AddressSanitizerとUndefinedBehaviorSanitizer付きで実行します。
 - `make TCL_PC=tcl9.0 BUILD=build/make-tcl9 test`は、Tcl 9でビルドして実行します(Debianでは`tcl9.0-dev`)。
 - `make python-tcl9`は、Pythonのパッケージの、Tcl 9用の拡張(`libtuitk9.so`、`tuitk9.dll`)も作ります。Tcl 9の公式の

@@ -79,6 +79,11 @@ void TuiDraw_Box(Draw *d, int x, int y, int w, int h, int relief, int fg, int bg
 unsigned int TuiGlyph(unsigned int ch);       /* ライブラリが描く記号。曖昧な幅が2桁ならASCIIに替える */
 int TuiGlyph_Mix(int up, int lo);           /* 上下2色のセルを1色で描くときの色 */
 
+/* ------------------------------------------------ tuitkの指定(TUITK_OPTS) */
+
+/* TuiOpts_GetとTuiOpts_Isはbackend/backend.hにある(バックエンドとプラットフォームからも使う) */
+int TuiOpts_Cmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *const objv[]);
+
 /* ------------------------------------------------------------ オプション */
 
 typedef enum OptType {

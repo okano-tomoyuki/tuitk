@@ -768,8 +768,8 @@ Win *TuiWin_Create(Tcl_Interp *interp, App *app, const char *path, const WidgetC
         w->top->withdrawn = w->top->override = isMenu;   /* postされるまで表示しない */
         w->top->serial = ++app->topSerial;
         if (!app->root) {
-            /* ルートの最初の状態は、環境変数で変えられる。 */
-            const char *s = getenv("TUITK_ROOT");
+            /* ルートの最初の状態は、TUITK_OPTSのrootで変えられる。 */
+            const char *s = TuiOpts_Get("root");
             w->top->zoomed = s && strcmp(s, "zoomed") == 0;
             w->top->fullscreen = s && strcmp(s, "fullscreen") == 0;
         }
@@ -1194,6 +1194,57 @@ static void RegisterWidgets(App *app, const WidgetClass *wc)
     }
 }
 
+/*
+ * Tkと同じく、変数argvからTk自身の引数(-name、-geometryなど)を取り出し、残りをargvとargcに戻す。
+ * -nameと-geometryは効かせ、-display、-sync、-use、-visual、-colormapは受け取って捨てる(端末には無い)。
+ * 見つけた値は、ckallocした文字列で返す。
+ */
+static int ParseTkArgs(Tcl_Interp *interp, char **name, char **geometry)
+{
+    const char *nameArg = NULL, *geometryArg = NULL, *ignored = NULL;
+    int sync = 0, code = TCL_OK;
+    Tcl_Size objc;
+    Tcl_Obj **objv, **rest = NULL, *value, *parse;
+    const Tcl_ArgvInfo table[] = {
+        {TCL_ARGV_CONSTANT, "-sync", (void *)1, &sync, "Use synchronous mode for display server", NULL},
+        {TCL_ARGV_STRING, "-colormap", NULL, &ignored, "Colormap for main window", NULL},
+        {TCL_ARGV_STRING, "-display", NULL, &ignored, "Display to use", NULL},
+        {TCL_ARGV_STRING, "-geometry", NULL, &geometryArg, "Initial geometry for window", NULL},
+        {TCL_ARGV_STRING, "-name", NULL, &nameArg, "Name to use for application", NULL},
+        {TCL_ARGV_STRING, "-visual", NULL, &ignored, "Visual for main window", NULL},
+        {TCL_ARGV_STRING, "-use", NULL, &ignored, "Id of window in which to embed application", NULL},
+        TCL_ARGV_AUTO_REST,
+        TCL_ARGV_AUTO_HELP,
+        TCL_ARGV_TABLE_END};
+
+    *name = *geometry = NULL;
+    value = Tcl_GetVar2Ex(interp, "argv", NULL, TCL_GLOBAL_ONLY);
+    if (!value) {
+        return TCL_OK;
+    }
+    parse = Tcl_NewListObj(1, NULL);
+    Tcl_IncrRefCount(parse);
+    Tcl_ListObjAppendElement(NULL, parse, Tcl_NewObj());     /* 0番目はプログラム名として飛ばされる */
+    if (Tcl_ListObjAppendList(interp, parse, value) != TCL_OK ||
+        Tcl_ListObjGetElements(NULL, parse, &objc, &objv) != TCL_OK ||
+        Tcl_ParseArgsObjv(interp, table, &objc, objv, &rest) != TCL_OK) {
+        Tcl_AddErrorInfo(interp, "\n    (processing arguments in argv variable)");
+        code = TCL_ERROR;
+    } else {
+        Tcl_SetVar2Ex(interp, "argv", NULL, Tcl_NewListObj(objc - 1, rest + 1), TCL_GLOBAL_ONLY);
+        Tcl_SetVar2Ex(interp, "argc", NULL, Tcl_NewWideIntObj((Tcl_WideInt)(objc - 1)), TCL_GLOBAL_ONLY);
+        *name = nameArg && *nameArg ? Dup(nameArg) : NULL;
+        *geometry = geometryArg ? Dup(geometryArg) : NULL;
+    }
+    if (rest) {
+        ckfree((char *)rest);
+    }
+    Tcl_DecrRefCount(parse);
+    TUI_UNUSED(sync);
+    TUI_UNUSED(ignored);
+    return code;
+}
+
 int Tuitk_Init(Tcl_Interp *interp)
 {
     static const struct {
@@ -1232,11 +1283,13 @@ int Tuitk_Init(Tcl_Interp *interp)
                 {"tuitk::imagetext", TuiImageText_Cmd},
                 {"tuitk::canvascell", TuiCanvasCell_Cmd},
                 {"tuitk::pixelcell", TuiPixelCell_Cmd},
+                {"tuitk::option", TuiOpts_Cmd},
                 {NULL, NULL}};
 
     App *app;
     Tcl_DString ds;
     const char *argv0, *slash;
+    char *nameArg, *geometryArg;
     char tkVersion[16], tkPatchLevel[24];
     int i, code;
 
@@ -1254,6 +1307,9 @@ int Tuitk_Init(Tcl_Interp *interp)
         Tcl_SetObjResult(interp, Tcl_NewStringObj("tuitk is already in use by another interpreter", -1));
         return TCL_ERROR;
     }
+    if (ParseTkArgs(interp, &nameArg, &geometryArg) != TCL_OK) {
+        return TCL_ERROR;
+    }
     app = (App *)ckalloc(sizeof(App));
     memset(app, 0, sizeof(App));
     TuiTaskbar_Init(app);
@@ -1266,7 +1322,7 @@ int Tuitk_Init(Tcl_Interp *interp)
         argv0 = "tk";
     }
     slash = strrchr(argv0, '/');
-    app->appName = Dup(slash && slash[1] ? slash + 1 : argv0);
+    app->appName = nameArg ? nameArg : Dup(slash && slash[1] ? slash + 1 : argv0);
     current = app;
     Tcl_SetAssocData(interp, ASSOC_KEY, AppDeleted, app);
 
@@ -1327,6 +1383,9 @@ int Tuitk_Init(Tcl_Interp *interp)
             current = NULL;
         }
         Tcl_DeleteAssocData(interp, ASSOC_KEY);
+        if (geometryArg) {
+            ckfree(geometryArg);
+        }
         return TCL_ERROR;
     }
     app->root->top->title = Dup(app->appName);
@@ -1335,6 +1394,19 @@ int Tuitk_Init(Tcl_Interp *interp)
     app->root->className = Dup(app->appName);
     app->root->className[0] = (char)toupper((unsigned char)app->root->className[0]);
     TuiFocus_Activate(app, app->root);
+    if (geometryArg) {
+        /* Tkと同じく、変数geometryにも入れる */
+        Tcl_Obj *cmd = Tcl_NewStringObj("wm geometry .", -1);
+        Tcl_IncrRefCount(cmd);
+        Tcl_SetVar(interp, "geometry", geometryArg, TCL_GLOBAL_ONLY);
+        Tcl_ListObjAppendElement(NULL, cmd, Tcl_NewStringObj(geometryArg, -1));
+        ckfree(geometryArg);
+        code = Tcl_EvalObjEx(interp, cmd, TCL_EVAL_GLOBAL);
+        Tcl_DecrRefCount(cmd);
+        if (code != TCL_OK) {
+            return TCL_ERROR;
+        }
+    }
     Tcl_ResetResult(interp);
     if (Tcl_PkgProvide(interp, "Tk", tkPatchLevel) != TCL_OK) {
         return TCL_ERROR;

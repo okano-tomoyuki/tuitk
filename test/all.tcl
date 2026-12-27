@@ -6,8 +6,8 @@
 package require tcltest 2.3
 namespace import ::tcltest::*
 
-if {![info exists env(TUITK_BACKEND)] || $env(TUITK_BACKEND) ne "headless"} {
-    puts stderr "set TUITK_BACKEND=headless to run the tests"
+if {[tuitk::option backend] ne "headless"} {
+    puts stderr "set TUITK_OPTS=backend:headless to run the tests"
     exit 2
 }
 set testDir [file dirname [file normalize [info script]]]

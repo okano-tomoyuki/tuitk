@@ -174,7 +174,7 @@ test graphics-2.3 {bitmapや代わりの文字の画像は、今までどおり�
     llength [tuitk::graphics sent]
 } -cleanup {graphicsCleanup} -result 0
 
-test graphics-3.1 {sixelの値と、TUITK_GRAPHICSの指定} -body {
+test graphics-3.1 {sixelの値と、graphicsの指定} -body {
     list [catch {tuitk::graphics headless 0 1} m] $m [catch {tuitk::graphics bogus} m2] $m2
 } -cleanup {graphicsCleanup} -result {1 {cell size must be between 1 and 1000} 1 {wrong # args: should be "tuitk::graphics ?sent|headless ?width height??"}}
 

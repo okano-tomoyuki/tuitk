@@ -311,6 +311,8 @@ foreach ::tk::c {Scrollbar TScrollbar} {
     bind $::tk::c <B1-Motion> {tk::ScrollDrag %W %x %y}
     bind $::tk::c <ButtonRelease-1> {unset -nocomplain ::tk::Priv(scroll)}
     bind $::tk::c <MouseWheel> {tk::ScrollCall %W scroll [expr {-%D / 40}] units}
+    bind $::tk::c <Button-4> {tk::ScrollCall %W scroll -3 units}
+    bind $::tk::c <Button-5> {tk::ScrollCall %W scroll 3 units}
 }
 unset ::tk::c
 
@@ -396,6 +398,8 @@ bind Listbox <Control-Button-1> {
 }
 bind Listbox <B1-Motion> {tk::ListboxDrag %W %y}
 bind Listbox <MouseWheel> {%W yview scroll [expr {-%D / 40}] units}
+bind Listbox <Button-4> {%W yview scroll -3 units}
+bind Listbox <Button-5> {%W yview scroll 3 units}
 bind Listbox <<PrevLine>> {tk::ListboxMove %W [expr {[%W index active] - 1}]}
 bind Listbox <<NextLine>> {tk::ListboxMove %W [expr {[%W index active] + 1}]}
 bind Listbox <Prior> {tk::ListboxMove %W [expr {[%W index active] - [tk::ListboxPage %W]}]}
@@ -527,6 +531,8 @@ proc ::ttk::combobox::Step {cb step} {
 
 bind TCombobox <Down> {ttk::combobox::Post %W}
 bind TCombobox <MouseWheel> {ttk::combobox::Step %W [expr {%D > 0 ? -1 : 1}]}
+bind TCombobox <Button-4> {ttk::combobox::Step %W -1}
+bind TCombobox <Button-5> {ttk::combobox::Step %W 1}
 # 編集できないときは、ボタンと同じ操作でも開けるようにする。
 bind TCombobox <space> {
     if {[%W instate readonly]} {ttk::combobox::Post %W} else {tk::EntryInsert %W %A}
@@ -614,6 +620,8 @@ foreach ::tk::c {Spinbox TSpinbox} {
     bind $::tk::c <Up> {tk::SpinStep %W up}
     bind $::tk::c <Down> {tk::SpinStep %W down}
     bind $::tk::c <MouseWheel> {tk::SpinStep %W [expr {%D > 0 ? "up" : "down"}]}
+    bind $::tk::c <Button-4> {tk::SpinStep %W up}
+    bind $::tk::c <Button-5> {tk::SpinStep %W down}
     bind $::tk::c <Button-1> "tk::SpinPress %W %x %y\n[bind $::tk::c <Button-1>]"
     bind $::tk::c <Double-Button-1> "tk::SpinPress %W %x %y\n[bind $::tk::c <Double-Button-1>]"
     bind $::tk::c <B1-Motion> "if {\$tk::Priv(spin) ne {}} break\n[bind $::tk::c <B1-Motion>]"
@@ -987,6 +995,10 @@ bind Treeview <Shift-Button-1> {ttk::treeview::Extend %W [%W identify row %x %y]
 bind Treeview <<ToggleSelection>> {ttk::treeview::Toggle %W [%W identify row %x %y]}
 bind Treeview <MouseWheel> {%W yview scroll [expr {-%D / 40}] units}
 bind Treeview <Shift-MouseWheel> {%W xview scroll [expr {-%D / 40}] units}
+bind Treeview <Button-4> {%W yview scroll -3 units}
+bind Treeview <Button-5> {%W yview scroll 3 units}
+bind Treeview <Shift-Button-4> {%W xview scroll -3 units}
+bind Treeview <Shift-Button-5> {%W xview scroll 3 units}
 bind Treeview <Up> {ttk::treeview::Move %W -1}
 bind Treeview <Down> {ttk::treeview::Move %W 1}
 bind Treeview <Prior> {ttk::treeview::Move %W -[ttk::treeview::Page %W]}
@@ -1577,6 +1589,8 @@ bind Text <Double-Button-1> {tk::TextUnit %W %x %y word}
 bind Text <Triple-Button-1> {tk::TextUnit %W %x %y line}
 bind Text <ButtonRelease-1> {unset -nocomplain ::tk::Priv(textUnit)}
 bind Text <MouseWheel> {%W yview scroll [expr {-%D / 40}] units}
+bind Text <Button-4> {%W yview scroll -3 units}
+bind Text <Button-5> {%W yview scroll 3 units}
 bind Text <Destroy> {unset -nocomplain ::tk::Priv(textGoal,%W)}
 
 # アプリケーションの中に持ち、OSのクリップボードにも書く。WindowsではOSのものを読み、
@@ -2223,7 +2237,7 @@ proc bgerror msg {
     variable ::tk::Priv
     set info $::errorInfo
     if {[info exists Priv(inError)] || ![winfo exists .]
-            || [info exists ::env(TUITK_BACKEND)] && $::env(TUITK_BACKEND) eq "headless"} {
+            || [tuitk::option backend] eq "headless"} {
         puts stderr $info
         return
     }
@@ -2766,9 +2780,9 @@ proc ::tuitk::attach::EnvPassword {} {
     return ""
 }
 
-# tuish --allow-attach と TUITK_ATTACH から始める
+# tuish --allow-attach と TUITK_OPTS=attach から始める
 proc ::tuitk::attach::FromEnv {name} {
-    set auth [expr {[info exists ::env(TUITK_ATTACH_AUTH)] ? $::env(TUITK_ATTACH_AUTH) : ""}]
+    set auth [tuitk::option attach-auth]
     Start $name $auth [EnvPassword]
 }
 

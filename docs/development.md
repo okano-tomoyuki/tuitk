@@ -20,7 +20,7 @@ If pkg-config knows Tcl under a different name, specify it, as in `make TCL_PC=t
 
 ## Tests
 
-- `make test` runs the Tcl tests with the headless backend (`TUITK_BACKEND=headless`, `TUITK_SIZE=80x24`).
+- `make test` runs the Tcl tests with the headless backend (`TUITK_OPTS=backend:headless,size:80x24`).
 - `make SAN=1 test` runs them with AddressSanitizer and UndefinedBehaviorSanitizer.
 - `make TCL_PC=tcl9.0 BUILD=build/make-tcl9 test` builds and runs them with Tcl 9 (Debian: `tcl9.0-dev`).
 - `make python-tcl9` also builds the Python package's extension for Tcl 9 (`libtuitk9.so`, `tuitk9.dll`). It downloads

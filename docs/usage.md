@@ -11,7 +11,7 @@ English | [日本語](ja/usage.md)
 - [Scripts written in pixels](#scripts-written-in-pixels)
 - [canvas](#canvas)
 - [Using tuitk from C](#using-tuitk-from-c)
-- [Environment variables](#environment-variables)
+- [Options](#options)
 
 For Python (tkinter), see [Using tuitk from Python](python.md).
 
@@ -29,7 +29,7 @@ build/make/tuish example/style.tcl       # a dark color scheme made with ttk::st
 ```
 
 Anything written to standard output or standard error while the screen is in use (`puts`, `printf`, output of child
-processes and so on) is shown after the screen closes. To see output while debugging, `TUITK_OUTPUT=pass` writes it
+processes and so on) is shown after the screen closes. To see output while debugging, `TUITK_OPTS=output:pass` writes it
 directly (the screen gets garbled).
 
 ## Console
@@ -66,8 +66,8 @@ echo 'set count' | TUITK_ATTACH_PASSWORD=secret build/make/tuish --attach demo
 In a terminal, `--attach` opens a console that runs each command in the attached program. With standard input from
 a pipe or a file, it runs each line (or each complete command) in order, writes the results, and exits with status 1
 if any command failed. Without a name, `--attach` picks the only program you can attach to, or lists them. Without a
-name, `--allow-attach` uses the application name and the process id (`app.tcl-12345`). `TUITK_ATTACH=on` or
-`TUITK_ATTACH=name` does the same as `--allow-attach`.
+name, `--allow-attach` uses the application name and the process id (`app.tcl-12345`). `TUITK_OPTS=attach` or
+`TUITK_OPTS=attach:name` does the same as `--allow-attach`.
 
 While a client is attached, `attached` is shown at the bottom right of the screen. One client can attach at a time.
 Commands run between the program's own events, like the console's. In the client, `exit`, `quit` and `detach`
@@ -78,9 +78,9 @@ Only the same user on the same machine can connect. On Linux, the program listen
 no file. On macOS, it listens on a Unix socket in a directory only you can read. On Windows, it listens on a named
 pipe that only you can open and that refuses connections from other machines. Both sides check that the other
 belongs to the same user. The password is also needed, and is never given on the command line. Choose it with
-`TUITK_ATTACH_AUTH`:
+`attach-auth` in `TUITK_OPTS`:
 
-| `TUITK_ATTACH_AUTH` | Password |
+| `attach-auth` | Password |
 |---|---|
 | (not set) | `TUITK_ATTACH_PASSWORD`, or the first line of the file `TUITK_ATTACH_PASSWORD_FILE` |
 | `generate` | A new password, shown at the bottom right of the program's screen until a client attaches (at most 2 minutes) |
@@ -93,14 +93,15 @@ it refuses every client for a minute.
 ## Terminals
 
 **Linux.** tuitk works in xterm-compatible terminals (most terminals, tmux, Windows Terminal and so on). The number of
-colors is detected automatically; if it is wrong, set `TUITK_COLORS`. When the screen opens, tuitk also asks the
-terminal whether it shows characters of ambiguous width (box-drawing characters, "○" and so on) as two columns, and
-adapts to it (frames are then drawn with ASCII characters). If that does not work, set `TUITK_AMBIGUOUS` to `1` or `2`.
+colors is detected automatically; if it is wrong, set `colors` in `TUITK_OPTS`. When the screen opens, tuitk also
+asks the terminal whether it shows characters of ambiguous width (box-drawing characters, "○" and so on) as two
+columns, and adapts to it (frames are then drawn with ASCII characters). If that does not work, set
+`TUITK_OPTS=ambiguous:1` or `ambiguous:2`.
 
 **Windows.** Scripts run from Command Prompt, Windows Terminal or the MSYS2 terminal (mintty). Git Bash runs programs
 without a console by default, so go through winpty, as in `winpty build/make/tuish.exe app.tcl`, or set
-`MSYS=enable_pcon`. With `TUITK_CONSOLE=new`, a program started from a terminal that is not a console opens a separate
-console window and draws there. If `tcl86.dll` is not found, add MSYS2's `mingw64/bin` to PATH.
+`MSYS=enable_pcon`. With `TUITK_OPTS=console:new`, a program started from a terminal that is not a console opens a
+separate console window and draws there. If `tcl86.dll` is not found, add MSYS2's `mingw64/bin` to PATH.
 
 **macOS.** Terminal.app, iTerm2 and other xterm-compatible terminals work as on Linux. For shortcuts with Alt (such as
 Alt+F for the menu bar), let the Option key act as Meta: "Use Option as Meta key" in Terminal.app, or "Esc+" for the
@@ -112,11 +113,11 @@ is required. Pasting from the terminal (Ctrl+Shift+V and so on) arrives as a sin
 
 **Title and focus.** The title of the front window (`wm title`) becomes the title of the terminal tab, the console
 window or the browser tab, and the original title is restored on exit where the terminal supports it (xterm, tmux and
-others). `TUITK_TITLE=off` leaves the title alone. In terminals that report focus (most modern terminals; tmux needs
-`set -g focus-events on`), and in the browser, switching to another window sends `<FocusOut>` to the focused widget
-and `focus` returns an empty string, as in Tk. Coming back sends `<FocusIn>` to the same widget.
+others). `TUITK_OPTS=title:off` leaves the title alone. In terminals that report focus (most modern terminals; tmux
+needs `set -g focus-events on`), and in the browser, switching to another window sends `<FocusOut>` to the focused
+widget and `focus` returns an empty string, as in Tk. Coming back sends `<FocusIn>` to the same widget.
 
-The screen is sent to the terminal at most 60 times per second (`TUITK_MAX_FPS`).
+The screen is sent to the terminal at most 60 times per second (`max-fps` in `TUITK_OPTS`).
 
 ## Keyboard and mouse
 
@@ -148,23 +149,24 @@ edge, the bottom edge or the bottom-right corner (`wm resizable` can forbid this
 `[^]` maximizes (`[v]` restores) and `[x]` closes. Double-clicking the title bar also maximizes.
 
 When a window is minimized or two or more windows are open, a taskbar appears on the bottom line of the terminal.
-Click it to switch windows, or use F6 and Shift+F6. `tuitk::taskbar on|off|auto` and `TUITK_TASKBAR` control when it
-appears.
+Click it to switch windows, or use F6 and Shift+F6. `tuitk::taskbar on|off|auto` and `TUITK_OPTS=taskbar:on|off|auto`
+control when it appears.
 
-To make the first window fill the terminal, set `TUITK_ROOT` to `zoomed` (with a frame) or `fullscreen` (without one).
+To make the first window fill the terminal, set `TUITK_OPTS=root:zoomed` (with a frame) or `root:fullscreen` (without
+one).
 
 ## Showing in a browser (prototype)
 
-With `TUITK_BACKEND=web`, the screen is shown in a browser instead of the terminal. On startup, the URL to open is
+With `TUITK_OPTS=backend:web`, the screen is shown in a browser instead of the terminal. On startup, the URL to open is
 written to standard error.
 
 ```sh
-TUITK_BACKEND=web build/make/tuish example/widgets.tcl
+TUITK_OPTS=backend:web build/make/tuish example/widgets.tcl
 # tuitk: open http://127.0.0.1:8080/?t=... in a browser
 ```
 
 - The URL carries a token created at each startup. Connections without it are refused.
-- By default it listens only on your own machine (`127.0.0.1:8080`). `TUITK_WEB=host:port` changes this
+- By default it listens only on your own machine (`127.0.0.1:8080`). `TUITK_OPTS=backend:web,web:host:port` changes this
   (`0.0.0.0:8080` for other machines, port `0` for any free port). Nothing is encrypted, so use an SSH tunnel or
   similar when connecting from another machine.
 - Only one connection at a time. Connecting from another browser drops the previous one. The application keeps
@@ -218,9 +220,9 @@ last line of the screen are drawn with cells too.
 tuitk::graphics    ;# protocol sixel cell {10 20} reason {}
 ```
 
-Set `TUITK_GRAPHICS=off` to always draw with cells, or `TUITK_GRAPHICS=sixel` to use sixel in a terminal that
+Set `TUITK_OPTS=graphics:off` to always draw with cells, or `graphics:sixel` to use sixel in a terminal that
 does not report it. If the terminal does not tell the size of a cell in pixels, give it with
-`TUITK_CELL_PIXELS` (for example `10x20`).
+`cell-pixels` (for example `TUITK_OPTS=cell-pixels:10x20`).
 
 On Windows, a program in mintty (the MSYS2 and Git Bash terminals) reaches it through ConPTY or winpty, which do not
 pass sixel on, so images are drawn with cells there. Windows Terminal and the Command Prompt show the pixels.
@@ -262,23 +264,53 @@ Call `Tuitk_Init` instead of `Tk_Init` ([example/hello.c](../example/hello.c)).
 Existing code builds without source changes if you put `include/tuitk_compat` first on the include path and link
 tuitk (plus libm on Linux) instead of libtk.
 
-## Environment variables
+## Options
+
+tuitk's own settings are given in the environment variable `TUITK_OPTS`, as a list separated by commas. A name and
+its value are separated by the first `:`, and a name without a value means `on`. When a name appears twice, the
+later one wins.
+
+```sh
+TUITK_OPTS=root:zoomed,taskbar:off build/make/tuish app.tcl
+TUITK_OPTS=x11,max-fps:30 python3 -m tuitkinter app.py
+TUITK_OPTS=backend:web,web:0.0.0.0:8080 build/make/tuish app.tcl   # the value may contain ":"
+```
+
+`tuish --opts list` and `python3 -m tuitkinter --opts list` add options after those in `TUITK_OPTS`. An unknown name
+or a bad value is an error in `--opts`, and a warning in `TUITK_OPTS`. In a program, `tuitk::option` returns all the
+options as a dictionary, and `tuitk::option name` returns one (empty when not set). `tuitk::option name value`
+changes those that take effect while the program runs (`wheel` and `title`); the others are read only at startup.
+
+| Option | Values | Meaning |
+|---|---|---|
+| `x11` | `on` `off` | Behave like Tk 8.6 on X11 (Linux): for now the same as `wheel:buttons` |
+| `wheel` | `mousewheel` `buttons` | How the mouse wheel is reported: as `<MouseWheel>` (default, as Tk 9, Windows and macOS do), or as buttons 4 and 5 (`<Button-4>` up, `<Button-5>` down), as Tk 8.6 on X11 does. Programs written for Linux often bind only buttons 4 and 5 |
+| `colors` | `truecolor` `256` `16` `8` `0` | Number of colors the terminal shows (detected automatically) |
+| `ambiguous` | `1` `2` | Width of ambiguous-width characters in the terminal (asked automatically) |
+| `root` | `normal` `zoomed` `fullscreen` | How to show the first window: `zoomed` and `fullscreen` fill the terminal |
+| `taskbar` | `on` `off` `auto` | When to show the taskbar |
+| `title` | `on` `off` | `off`: do not change the title of the terminal or the console window |
+| `max-fps` | number | Maximum screen updates per second (default 60, `0` for no limit) |
+| `output` | `pass` | Write standard output and standard error directly while the screen is in use |
+| `graphics` | `auto` `sixel` `off` | Draw photo images with pixels in terminals that support sixel (default `auto`) |
+| `cell-pixels` | `WxH` | Size of a cell in pixels, when the terminal does not tell it |
+| `attach` | `on`, a name | Let you attach from another terminal, like `--allow-attach` |
+| `attach-auth` | `generate` `none` | How to choose the attach password (see [Attaching](#attaching-from-another-terminal)) |
+| `console` | `new` | Windows: open a separate console window when not started from a console |
+| `backend` | `web` | Show the screen in a browser (prototype) |
+| `web` | `host:port` | Address the browser backend listens on (default `127.0.0.1:8080`) |
+
+The attach password is kept out of `TUITK_OPTS`, in its own environment variables, so that showing your options does
+not show it:
 
 | Variable | Values | Meaning |
 |---|---|---|
-| `TUITK_COLORS` | `truecolor` `256` `16` `8` `0` | Number of colors the terminal shows (detected automatically) |
-| `TUITK_AMBIGUOUS` | `1` `2` | Width of ambiguous-width characters in the terminal (asked automatically) |
-| `TUITK_ROOT` | `zoomed` `fullscreen` | Make the first window fill the terminal |
-| `TUITK_TASKBAR` | `on` `off` `auto` | When to show the taskbar |
-| `TUITK_TITLE` | `off` | Do not change the title of the terminal or the console window |
-| `TUITK_MAX_FPS` | number | Maximum screen updates per second (default 60, `0` for no limit) |
-| `TUITK_OUTPUT` | `pass` | Write standard output and standard error directly while the screen is in use |
-| `TUITK_GRAPHICS` | `auto` `sixel` `off` | Draw photo images with pixels in terminals that support sixel (default `auto`) |
-| `TUITK_CELL_PIXELS` | `WxH` | Size of a cell in pixels, when the terminal does not tell it |
-| `TUITK_ATTACH` | `on`, a name | Let you attach from another terminal, like `--allow-attach` |
-| `TUITK_ATTACH_AUTH` | `generate` `none` | How to choose the attach password (see [Attaching](#attaching-from-another-terminal)) |
 | `TUITK_ATTACH_PASSWORD` | text | The attach password, for the program and the client |
 | `TUITK_ATTACH_PASSWORD_FILE` | path | A file whose first line is the attach password |
-| `TUITK_CONSOLE` | `new` | Windows: open a separate console window when not started from a console |
-| `TUITK_BACKEND` | `web` | Show the screen in a browser (prototype) |
-| `TUITK_WEB` | `host:port` | Address the browser backend listens on (default `127.0.0.1:8080`) |
+
+Up to tuitk 0.3, each option was an environment variable of its own (`TUITK_ROOT=zoomed` and so on). These are no
+longer read: when one is set, tuitk shows a warning with the option to use instead.
+
+As in Tk, the arguments of a script are also searched for Tk's own options, which are removed from `argv`: `-name`
+sets the application name and `-geometry` the size of the main window (and the variable `geometry`). `-display`,
+`-sync`, `-use`, `-visual` and `-colormap` are accepted and ignored. Arguments after `--` are left alone.

@@ -51,6 +51,7 @@ pip install --find-links dist tuitkinter   # 環境に合うものが選ばれ�
 python3 -m tuitkinter app.py                    # app.pyは変更不要
 python3 -m tuitkinter --pixels 8x16 app.py      # 大きさをピクセルで指定しているプログラム
 python3 -m tuitkinter --root zoomed app.py      # 端末いっぱいに出す(normal、zoomed、fullscreen)
+python3 -m tuitkinter --opts x11 app.py         # tuitkの指定。TUITK_OPTSと同じ書き方(下を参照)
 ```
 
 `python3 -m tuitkinter`で実行すると、使っているライブラリの分も含めて、すべて端末に表示されます。
@@ -168,4 +169,4 @@ matplotlibは`TkAgg`を使います。端末には`DISPLAY`が無いので、そ
 `FigureCanvasTkAgg`を置きます。ツールバーも動きますが、アイコンは数セルの大きさしかありません。matplotlibのキー
 (`p`で移動、`o`で拡大、`h`で元に戻す、`s`で保存)の方が使いやすいでしょう。
 
-[使い方](usage.md#環境変数)の環境変数は、Pythonからも使えます。
+[使い方](usage.md#指定)の指定(`TUITK_OPTS`)は、Pythonからも使えます。

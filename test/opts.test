@@ -1,0 +1,114 @@
+# tuitkの指定(TUITK_OPTS、tuishの--opts、tuitk::option)と、Tk自身の引数(-name、-geometry)
+
+# 子プロセスで動かすスクリプト。指定の値か、引数と名前を1行で出して終わる。
+set optsApp [makeFile {
+    puts [list [tuitk::option root] [tuitk::option wheel] [tuitk::option web] [tuitk::option size]]
+    exit
+} optsapp.tcl]
+set argvApp [makeFile {
+    puts [list $argc $argv [tk appname] [winfo class .] [info exists ::geometry]]
+    exit
+} argvapp.tcl]
+set geometryApp [makeFile {
+    update
+    puts [list $::geometry [winfo width .] [winfo height .]]
+    exit
+} geometryapp.tcl]
+
+# TUITK_OPTS(backend:headlessの後に足す)と、ほかの環境変数を与えて子プロセスを動かし、
+# {終了コード 標準出力 標準エラー出力}を返す。
+proc optsRun {opts env args} {
+    set saved [array get ::env TUITK_*]
+    set ::env(TUITK_OPTS) backend:headless,$opts
+    foreach {name value} $env {set ::env($name) $value}
+    set err [makeFile {} optserr.txt]
+    set code [catch {exec [info nameofexecutable] {*}$args 2>$err} out]
+    array unset ::env TUITK_*
+    array set ::env $saved
+    set f [open $err]
+    set e [read -nonewline $f]
+    close $f
+    removeFile optserr.txt
+    if {$code} {set out ""}
+    list $code $out $e
+}
+
+test opts-1.1 {すべての名前と値。テストはbackend:headless,size:80x24で動いている} -body {
+    set d [tuitk::option]
+    list [dict get $d backend] [dict get $d size] [dict get $d wheel] [lsort [dict keys $d]]
+} -result {headless 80x24 {} {ambiguous attach attach-auth backend cell-pixels colors console graphics max-fps output root size taskbar title web wheel}}
+
+test opts-1.2 {誤り} -body {
+    list [catch {tuitk::option bogus} m1] $m1 [catch {tuitk::option root zoomed} m2] $m2 \
+        [catch {tuitk::option wheel up} m3] $m3 [catch {tuitk::option wheel a b} m4] $m4
+} -result {1 {unknown option "bogus"} 1 {root can only be set at startup, with TUITK_OPTS or --opts} 1 {bad value "up" for wheel: should be one of mousewheel buttons} 1 {wrong # args: should be "tuitk::option ?name ?value??"}}
+
+test opts-2.1 {書き方: 束ねた名前、後の指定が勝つ、値の中の":"、空の値} -body {
+    list [optsRun x11 {} $optsApp] [optsRun x11,wheel:mousewheel,root:zoomed {} $optsApp] \
+        [optsRun web:0.0.0.0:8080,x11:off,size:10x5,size: {} $optsApp]
+} -result {{0 {{} buttons {} {}} {}} {0 {zoomed mousewheel {} {}} {}} {0 {{} {} 0.0.0.0:8080 {}} {}}}
+
+test opts-2.2 {環境変数の誤りと古い名前は、警告して続ける} -body {
+    optsRun bogus,root:big,taskbar:off {TUITK_ROOT zoomed} $optsApp
+} -result {0 {{} {} {} {}} {tuitk: TUITK_OPTS: bad value "big" for root: should be one of normal zoomed fullscreen
+tuitk: TUITK_ROOT is no longer read: use TUITK_OPTS=root:zoomed}}
+
+test opts-2.3 {tuishの--optsは環境変数の後に重ね、誤りなら終わる} -body {
+    list [optsRun root:zoomed,wheel:buttons {} --opts root:fullscreen --opts=wheel:mousewheel $optsApp] \
+        [optsRun {} {} --opts bogus $optsApp]
+} -match glob -result {{0 {fullscreen mousewheel {} {}} {}} {1 {} {*--opts: unknown option "bogus"}}}
+
+test opts-3.1 {Tk自身の引数は、argvから取り出す。--より後は残す} -body {
+    lindex [optsRun {} {} $argvApp -name Demo a -sync -display :1 b -- -name x] 1
+} -result {4 {a b -name x} Demo Demo 0}
+
+test opts-3.2 {-geometryは変数geometryに入れ、wm geometryで効かせる} -body {
+    lindex [optsRun {} {} $geometryApp -geometry 20x5] 1
+} -result {20x5 20 5}
+
+test opts-3.3 {Tk自身の引数の誤り} -body {
+    lassign [optsRun {} {} $optsApp -name] code out err
+    list $code [string match {*"-name" option requires an additional argument*} $err]
+} -result {1 1}
+
+test opts-4.1 {wheel:buttonsでは、ホイールをボタン4と5の押下と離しとして送る} -setup {
+    pack [frame .f -width 20 -height 5] -anchor w
+    set ::log {}
+    update
+} -body {
+    bind .f <MouseWheel> {lappend ::log wheel%D}
+    bind .f <ButtonPress> {lappend ::log press%b}
+    bind .f <ButtonRelease> {lappend ::log release%b}
+    tuitk::inject wheel 120 2 2
+    tuitk::option wheel buttons
+    tuitk::inject wheel 120 2 2
+    tuitk::inject wheel -120 2 2
+    tuitk::option wheel ""
+    tuitk::inject wheel -120 2 2
+    set ::log
+} -cleanup {
+    tuitk::option wheel ""
+    cleanupWindows
+} -result {wheel120 press4 release4 press5 release5 wheel-120}
+
+test opts-4.2 {wheel:buttonsでも、tuitkの部品はスクロールする} -setup {
+    listbox .l -height 3
+    for {set i 0} {$i < 20} {incr i} {.l insert end $i}
+    text .t -height 3 -width 10
+    for {set i 0} {$i < 20} {incr i} {.t insert end "$i\n"}
+    pack .l .t -anchor w
+    update
+    tuitk::option wheel buttons
+} -body {
+    tuitk::inject wheel -120 [expr {[winfo rootx .l] + 1}] [expr {[winfo rooty .l] + 1}]
+    tuitk::inject wheel -120 [expr {[winfo rootx .t] + 1}] [expr {[winfo rooty .t] + 1}]
+    update
+    list [.l nearest 0] [.t index @0,0]
+} -cleanup {
+    tuitk::option wheel ""
+    cleanupWindows
+} -result {3 4.0}
+
+removeFile optsapp.tcl
+removeFile argvapp.tcl
+removeFile geometryapp.tcl

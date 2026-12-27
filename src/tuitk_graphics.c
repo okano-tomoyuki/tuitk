@@ -48,17 +48,17 @@ static Tcl_Obj *sentLog;
 
 void TuiGraphics_Start(const TuiBackend *b, int headless)
 {
-    const char *env = getenv("TUITK_GRAPHICS"), *cell = getenv("TUITK_CELL_PIXELS");
+    const char *env = TuiOpts_Get("graphics"), *cell = TuiOpts_Get("cell-pixels");
     int force = env && strcmp(env, "sixel") == 0, w = 0, h = 0, sixel;
     tuiGraphicsOn = 0;
     cellW = cellH = 0;
     logSent = headless;
     if (env && *env && strcmp(env, "off") != 0 && strcmp(env, "auto") != 0 && !force) {
-        snprintf(why, sizeof why, "unknown TUITK_GRAPHICS \"%.40s\" (use auto, sixel or off)", env);
+        snprintf(why, sizeof why, "unknown graphics option \"%.40s\" (use auto, sixel or off)", env);
         return;
     }
     if (env && strcmp(env, "off") == 0) {
-        snprintf(why, sizeof why, "turned off by TUITK_GRAPHICS");
+        snprintf(why, sizeof why, "turned off by TUITK_OPTS=graphics:off");
         return;
     }
     if (!b->graphics || !b->image) {
@@ -74,7 +74,8 @@ void TuiGraphics_Start(const TuiBackend *b, int headless)
         return;
     }
     if (w < 1 || h < 1 || w > 1000 || h > 1000) {
-        snprintf(why, sizeof why, "the terminal does not report the size of a cell in pixels (set TUITK_CELL_PIXELS)");
+        snprintf(why, sizeof why,
+                 "the terminal does not report the size of a cell in pixels (set TUITK_OPTS=cell-pixels:WxH)");
         return;
     }
     cellW = w;

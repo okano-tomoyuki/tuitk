@@ -87,7 +87,7 @@ int TuiScreen_Ensure(Tcl_Interp *interp, void (*ready)(void))
         return TCL_OK;
     }
     if (!backend) {
-        const char *env = getenv("TUITK_BACKEND");
+        const char *env = TuiOpts_Get("backend");
         backend = env && *env ? FindBackend(env) : tuiBackends[0];
         if (!backend) {
             if (interp) {
@@ -114,8 +114,8 @@ int TuiScreen_Ensure(Tcl_Interp *interp, void (*ready)(void))
     }
     started = 1;
     {
-        /* 曖昧な幅は、指定(TUITK_AMBIGUOUSかtuitk::ambiguous)が無ければ端末に確かめる */
-        const char *a = getenv("TUITK_AMBIGUOUS");
+        /* 曖昧な幅は、指定(TUITK_OPTSのambiguousかtuitk::ambiguous)が無ければ端末に確かめる */
+        const char *a = TuiOpts_Get("ambiguous");
         if (a && (strcmp(a, "1") == 0 || strcmp(a, "2") == 0)) {
             TuiUtf_SetAmbiguous(*a - '0');
         } else if (backend->ambiguous && !ambiguousChosen) {
@@ -142,7 +142,7 @@ int TuiScreen_Ensure(Tcl_Interp *interp, void (*ready)(void))
     Allocate();
     interval = 0;
     if (backend->watches_terminal || backend->notify) {
-        const char *fps = getenv("TUITK_MAX_FPS");
+        const char *fps = TuiOpts_Get("max-fps");
         int n = fps && *fps ? atoi(fps) : 60;
         interval = n > 0 ? (1000 + n - 1) / n : 0;
     }
@@ -162,7 +162,7 @@ void TuiScreen_SetTitle(const char *s)
 {
     char clean[sizeof lastTitle];
     size_t i, n = 0;
-    const char *env = getenv("TUITK_TITLE");
+    const char *env = TuiOpts_Get("title");
 
     if (!started || !backend->set_title || (env && strcmp(env, "off") == 0)) {
         return;

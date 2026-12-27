@@ -11,7 +11,7 @@
 - [ピクセルで書かれたスクリプト](#ピクセルで書かれたスクリプト)
 - [canvas](#canvas)
 - [Cからの利用](#cからの利用)
-- [環境変数](#環境変数)
+- [指定](#指定)
 
 Python(tkinter)からの使い方は、[Pythonからの利用](python.md)を見てください。
 
@@ -29,7 +29,7 @@ build/make/tuish example/style.tcl       # ttk::styleで暗い配色にした例
 ```
 
 画面を使っている間に標準出力や標準エラー出力へ書いたもの(`puts`、`printf`、子プロセスの出力など)は、
-画面を閉じてから表示されます。出力を見ながらデバッグしたいときは、`TUITK_OUTPUT=pass`で直接書けます(画面は乱れます)。
+画面を閉じてから表示されます。出力を見ながらデバッグしたいときは、`TUITK_OPTS=output:pass`で直接書けます(画面は乱れます)。
 
 ## コンソール
 
@@ -64,7 +64,7 @@ echo 'set count' | TUITK_ATTACH_PASSWORD=secret build/make/tuish --attach demo
 端末から`--attach`を使うと、コマンドをつないだ先で実行するコンソールが開きます。標準入力がパイプやファイルなら、
 1行ずつ(続きが要るコマンドはまとまるまで)順に実行して結果を書き、失敗したコマンドがあれば終了コード1で終わります。
 `--attach`で名前を省くと、つなげるプログラムが1つならそれにつなぎ、いくつもあれば一覧を出します。`--allow-attach`で
-名前を省くと、アプリの名前とプロセスID(`app.tcl-12345`)を使います。`TUITK_ATTACH=on`や`TUITK_ATTACH=名前`でも、
+名前を省くと、アプリの名前とプロセスID(`app.tcl-12345`)を使います。`TUITK_OPTS=attach`や`TUITK_OPTS=attach:名前`でも、
 `--allow-attach`と同じになります。
 
 つないでいる間は、画面の右下に`attached`と出ます。同時につなげるのは1つだけです。コマンドはコンソールと同じく
@@ -75,9 +75,9 @@ echo 'set count' | TUITK_ATTACH_PASSWORD=secret build/make/tuish --attach demo
 つなげるのは、同じマシンの同じユーザーだけです。Linuxでは、ファイルを作らない抽象名前空間のUnixドメインソケットで
 待ち受けます。macOSでは、本人だけが読めるディレクトリのUnixドメインソケットで待ち受けます。Windowsでは、本人だけが
 開けて、ほかのマシンからはつなげない名前付きパイプで待ち受けます。どちらの側も、相手が同じユーザーかを確かめます。
-そのうえでパスワードが要ります。パスワードはコマンドラインでは渡しません。決め方は`TUITK_ATTACH_AUTH`で選びます。
+そのうえでパスワードが要ります。パスワードはコマンドラインでは渡しません。決め方は`TUITK_OPTS`の`attach-auth`で選びます。
 
-| `TUITK_ATTACH_AUTH` | パスワード |
+| `attach-auth` | パスワード |
 |---|---|
 | (指定しない) | `TUITK_ATTACH_PASSWORD`、またはファイル`TUITK_ATTACH_PASSWORD_FILE`の1行目 |
 | `generate` | 新しく作ったもの。つながるまで(長くて2分)プログラムの画面の右下に出す |
@@ -89,13 +89,13 @@ echo 'set count' | TUITK_ATTACH_PASSWORD=secret build/make/tuish --attach demo
 ## 端末
 
 **Linux。** xterm互換の端末(たいていの端末、tmux、Windows Terminalなど)で動きます。色数は自動で判別します。
-違う場合は`TUITK_COLORS`を指定してください。罫線や「○」などの曖昧な幅の文字を2桁で表示する端末の設定にも、
-画面を開くときに問い合わせて合わせます(枠などはASCIIの文字で描きます)。うまくいかないときは、`TUITK_AMBIGUOUS`に
-`1`か`2`を指定してください。
+違う場合は`TUITK_OPTS`の`colors`を指定してください。罫線や「○」などの曖昧な幅の文字を2桁で表示する端末の設定
+にも、画面を開くときに問い合わせて合わせます(枠などはASCIIの文字で描きます)。うまくいかないときは、
+`TUITK_OPTS=ambiguous:1`か`ambiguous:2`を指定してください。
 
 **Windows。** コマンドプロンプト、Windows Terminal、MSYS2の端末(mintty)から実行できます。Git Bashは既定でコンソールを
 使わずにプログラムを動かすので、`winpty build/make/tuish.exe app.tcl`のようにwinptyを通すか、`MSYS=enable_pcon`を
-指定してください。`TUITK_CONSOLE=new`を指定すると、コンソールでない端末から起動したときに、別のコンソールの窓を開いて
+指定してください。`TUITK_OPTS=console:new`を指定すると、コンソールでない端末から起動したときに、別のコンソールの窓を開いて
 そこに表示します。`tcl86.dll`が見つからないと言われたら、MSYS2の`mingw64/bin`をPATHに加えてください。
 
 **macOS。** ターミナル.appやiTerm2などのxterm互換の端末で、Linuxと同じように動きます。Altを使うショートカット
@@ -107,11 +107,11 @@ echo 'set count' | TUITK_ATTACH_PASSWORD=secret build/make/tuish --attach demo
 (Ctrl+Shift+Vなど)は、改行を含めて1回の貼り付けとして入ります。
 
 **題名とフォーカス。** 手前の窓の題名(`wm title`)を、端末のタブ、コンソールの窓、ブラウザのタブの題名にします。
-終わるときには、対応する端末(xterm、tmuxなど)で元の題名に戻します。`TUITK_TITLE=off`なら題名を変えません。
+終わるときには、対応する端末(xterm、tmuxなど)で元の題名に戻します。`TUITK_OPTS=title:off`なら題名を変えません。
 フォーカスを知らせる端末(今の端末の多く。tmuxでは`set -g focus-events on`が要る)とブラウザでは、ほかの窓に切り替えると、
 Tkと同じく、フォーカスのあるウィジェットに`<FocusOut>`が届き、`focus`は空を返します。戻ると同じウィジェットに`<FocusIn>`が届きます。
 
-端末へ画面を送るのは、毎秒60回までです(`TUITK_MAX_FPS`)。
+端末へ画面を送るのは、毎秒60回までです(`TUITK_OPTS`の`max-fps`)。
 
 ## キーとマウス
 
@@ -142,21 +142,21 @@ Ghosttyなど)で届きます。ほかの端末はキーを押したことしか
 題名の行のダブルクリックでも最大化します。
 
 最小化した窓があるときや、窓が2つ以上あるときは、端末の最下行にタスクバーが出ます。クリックで窓を切り替え、
-F6とShift+F6でも順に移れます。`tuitk::taskbar on|off|auto`と`TUITK_TASKBAR`で、出し方を変えられます。
+F6とShift+F6でも順に移れます。`tuitk::taskbar on|off|auto`と`TUITK_OPTS=taskbar:on|off|auto`で、出し方を変えられます。
 
-最初の窓を端末いっぱいに出したいときは、`TUITK_ROOT`に`zoomed`(枠あり)か`fullscreen`(枠なし)を指定してください。
+最初の窓を端末いっぱいに出したいときは、`TUITK_OPTS=root:zoomed`(枠あり)か`root:fullscreen`(枠なし)を指定してください。
 
 ## ブラウザで表示する(試作)
 
-`TUITK_BACKEND=web`を指定すると、端末の代わりにブラウザに表示します。起動すると、開くURLを標準エラー出力に書きます。
+`TUITK_OPTS=backend:web`を指定すると、端末の代わりにブラウザに表示します。起動すると、開くURLを標準エラー出力に書きます。
 
 ```sh
-TUITK_BACKEND=web build/make/tuish example/widgets.tcl
+TUITK_OPTS=backend:web build/make/tuish example/widgets.tcl
 # tuitk: open http://127.0.0.1:8080/?t=... in a browser
 ```
 
 - URLには、起動のたびに作る合言葉が付いています。合言葉の無い接続は断ります。
-- 待ち受けるのは、既定では自分のPC(`127.0.0.1:8080`)だけです。`TUITK_WEB=host:port`で変えられます
+- 待ち受けるのは、既定では自分のPC(`127.0.0.1:8080`)だけです。`TUITK_OPTS=backend:web,web:host:port`で変えられます
   (`0.0.0.0:8080`で他のPCから、番号を`0`にすると空いている番号)。暗号化はしないので、他のPCから使うときはSSHの
   トンネルなどを通してください。
 - 同時につなげるのは1つだけです。別のブラウザからつなぐと、前の方は切れます。切れても、アプリケーションは動き続けます。
@@ -207,8 +207,8 @@ xterm、foot、WezTerm、mlterm、Konsoleなど)では、photoの画像を1文�
 tuitk::graphics    ;# protocol sixel cell {10 20} reason {}
 ```
 
-`TUITK_GRAPHICS=off`でいつもセルで描き、`TUITK_GRAPHICS=sixel`で、対応を知らせない端末でもsixelを使います。
-端末が1セルのピクセル数を知らせないときは、`TUITK_CELL_PIXELS`(例: `10x20`)で指定します。
+`TUITK_OPTS=graphics:off`でいつもセルで描き、`graphics:sixel`で、対応を知らせない端末でもsixelを使います。
+端末が1セルのピクセル数を知らせないときは、`cell-pixels`(例: `TUITK_OPTS=cell-pixels:10x20`)で指定します。
 
 Windowsのmintty(MSYS2やGit Bashの端末)では、プログラムの出力はConPTYかwinptyを通って届き、sixelは途中で
 落とされるので、画像はセルで描きます。Windows Terminalやコマンドプロンプトでは画素で描きます。
@@ -249,23 +249,51 @@ Cからは`Tk_Init`の代わりに`Tuitk_Init`を呼びます([example/hello.c](
 既存のコードは、`include/tuitk_compat`をインクルードパスの先頭に置き、libtkの代わりにtuitk(Linuxではlibmも)を
 リンクすれば、ソースを変えずにビルドできます。
 
-## 環境変数
+## 指定
+
+tuitk自身の設定は、環境変数`TUITK_OPTS`に、カンマで区切って並べます。名前と値は最初の`:`で分け、値の無い名前は
+`on`とみなします。同じ名前が二度出たら、後のものを使います。
+
+```sh
+TUITK_OPTS=root:zoomed,taskbar:off build/make/tuish app.tcl
+TUITK_OPTS=x11,max-fps:30 python3 -m tuitkinter app.py
+TUITK_OPTS=backend:web,web:0.0.0.0:8080 build/make/tuish app.tcl   # 値の中に":"があってもよい
+```
+
+`tuish --opts 並び`と`python3 -m tuitkinter --opts 並び`は、`TUITK_OPTS`の後に指定を重ねます。知らない名前や正しく
+ない値は、`--opts`ではエラーに、`TUITK_OPTS`では警告になります。プログラムの中では、`tuitk::option`がすべての
+指定を辞書で、`tuitk::option 名前`が一つを返します(指定が無ければ空)。`tuitk::option 名前 値`で、動いている間に
+変えても効くもの(`wheel`と`title`)を変えられます。ほかは起動のときにだけ読みます。
+
+| 名前 | 値 | 意味 |
+|---|---|---|
+| `x11` | `on` `off` | X11(Linux)のTk 8.6と同じように動く。今は`wheel:buttons`と同じ |
+| `wheel` | `mousewheel` `buttons` | マウスホイールの伝え方。`<MouseWheel>`(既定。Tk 9、Windows、macOSと同じ)か、X11のTk 8.6と同じくボタン4と5(上が`<Button-4>`、下が`<Button-5>`)。Linux向けに書かれたプログラムは、ボタン4と5だけに結び付けていることが多い |
+| `colors` | `truecolor` `256` `16` `8` `0` | 端末の色数(自動で判別する) |
+| `ambiguous` | `1` `2` | 端末での曖昧な幅の文字の桁数(自動で問い合わせる) |
+| `root` | `normal` `zoomed` `fullscreen` | 最初の窓の出し方。`zoomed`と`fullscreen`は端末いっぱいに出す |
+| `taskbar` | `on` `off` `auto` | タスクバーの出し方 |
+| `title` | `on` `off` | `off`なら、端末やコンソールの窓の題名を変えない |
+| `max-fps` | 数 | 画面を送る毎秒の回数の上限(既定は60、`0`で上限なし) |
+| `output` | `pass` | 画面を使っている間も、標準出力と標準エラー出力を直接書く |
+| `graphics` | `auto` `sixel` `off` | sixelに対応する端末で、photoの画像を画素で描く(既定は`auto`) |
+| `cell-pixels` | `幅x高さ` | 端末が知らせないときの、1セルのピクセル数 |
+| `attach` | `on`、名前 | 別の端末からつなげるようにする(`--allow-attach`と同じ) |
+| `attach-auth` | `generate` `none` | つなぐときのパスワードの決め方([別の端末からつなぐ](#別の端末からつなぐ)) |
+| `console` | `new` | Windows: コンソールでない端末から起動したとき、別のコンソールの窓を開く |
+| `backend` | `web` | ブラウザに表示する(試作) |
+| `web` | `host:port` | ブラウザ表示で待ち受ける場所(既定は`127.0.0.1:8080`) |
+
+つなぐときのパスワードは、指定を人に見せたときに一緒に見えないよう、`TUITK_OPTS`に入れず、別の環境変数にします。
 
 | 変数 | 値 | 意味 |
 |---|---|---|
-| `TUITK_COLORS` | `truecolor` `256` `16` `8` `0` | 端末の色数(自動で判別する) |
-| `TUITK_AMBIGUOUS` | `1` `2` | 端末での曖昧な幅の文字の桁数(自動で問い合わせる) |
-| `TUITK_ROOT` | `zoomed` `fullscreen` | 最初の窓を端末いっぱいに出す |
-| `TUITK_TASKBAR` | `on` `off` `auto` | タスクバーの出し方 |
-| `TUITK_TITLE` | `off` | 端末やコンソールの窓の題名を変えない |
-| `TUITK_MAX_FPS` | 数 | 画面を送る毎秒の回数の上限(既定は60、`0`で上限なし) |
-| `TUITK_OUTPUT` | `pass` | 画面を使っている間も、標準出力と標準エラー出力を直接書く |
-| `TUITK_GRAPHICS` | `auto` `sixel` `off` | sixelに対応する端末で、photoの画像を画素で描く(既定は`auto`) |
-| `TUITK_CELL_PIXELS` | `幅x高さ` | 端末が知らせないときの、1セルのピクセル数 |
-| `TUITK_ATTACH` | `on`、名前 | 別の端末からつなげるようにする(`--allow-attach`と同じ) |
-| `TUITK_ATTACH_AUTH` | `generate` `none` | つなぐときのパスワードの決め方([別の端末からつなぐ](#別の端末からつなぐ)) |
 | `TUITK_ATTACH_PASSWORD` | 文字列 | つなぐときのパスワード(プログラムとつなぐ側の両方で使う) |
 | `TUITK_ATTACH_PASSWORD_FILE` | パス | 1行目がつなぐときのパスワードのファイル |
-| `TUITK_CONSOLE` | `new` | Windows: コンソールでない端末から起動したとき、別のコンソールの窓を開く |
-| `TUITK_BACKEND` | `web` | ブラウザに表示する(試作) |
-| `TUITK_WEB` | `host:port` | ブラウザ表示で待ち受ける場所(既定は`127.0.0.1:8080`) |
+
+tuitk 0.3までは、指定ごとに別の環境変数(`TUITK_ROOT=zoomed`など)でした。これらはもう読みません。設定されていると、
+代わりに使う指定を添えて警告を出します。
+
+Tkと同じく、スクリプトの引数からTk自身の引数を探し、`argv`から取り除きます。`-name`はアプリケーションの名前を、
+`-geometry`は主窓の大きさ(と変数`geometry`)を決めます。`-display`、`-sync`、`-use`、`-visual`、`-colormap`は
+受け取って無視します。`--`より後の引数はそのまま残します。
