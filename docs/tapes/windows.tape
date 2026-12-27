@@ -1,4 +1,4 @@
-# Moving between windows, maximizing and the taskbar (example/windows.tcl). Run from the repository root: vhs docs/tapes/windows.tape
+# Moving between windows, maximizing and the taskbar (example/tcl/windows.tcl). Run from the repository root: vhs docs/tapes/windows.tape
 Output docs/images/windows.gif
 Set Shell bash
 Set FontFamily "DejaVu Sans Mono"
@@ -14,7 +14,7 @@ Type "export PATH=$PWD/build/make:$PATH && clear"
 Enter
 Show
 
-Type "tuish example/windows.tcl"
+Type "tuish example/tcl/windows.tcl"
 Sleep 300ms
 Enter
 Sleep 2s

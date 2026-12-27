@@ -7,7 +7,7 @@ same format as the VS Code extension tk-designer. The designer's own interface i
 
 ```sh
 make python
-PYTHONPATH=build/python python3 -m tuitkinter --pixels 8x16 designer example/signup.tkui.json
+PYTHONPATH=build/python python3 -m tuitkinter --pixels 8x16 designer example/designer/signup.tkui.json
 ```
 
 If the `tuitkinter` wheel is installed, `PYTHONPATH` is not needed. A terminal at least 110 columns wide is recommended.

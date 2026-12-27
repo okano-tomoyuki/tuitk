@@ -17,15 +17,16 @@ For Python (tkinter), see [Using tuitk from Python](python.md).
 
 ## Running scripts
 
-Run scripts with `tuish` instead of `wish`. Write them in UTF-8.
+Run scripts with `tuish` instead of `wish`. Write them in UTF-8. `tuish` is built by `make` as `build/make/tuish`,
+and `pip install tuitkinter` installs it as `tuish`, using the Tcl of Python's tkinter. Both work the same way.
 
 ```sh
-build/make/tuish example/widgets.tcl     # widget tour
-build/make/tuish example/explorer.tcl .  # file browser (tabs and a tree)
-build/make/tuish example/image.tcl a.png # image viewer
-build/make/tuish example/canvas.tcl      # a clock and shapes you can drag
-build/make/tuish example/windows.tcl     # moving, maximizing and minimizing windows, and the taskbar
-build/make/tuish example/style.tcl       # a dark color scheme made with ttk::style
+build/make/tuish example/tcl/widgets.tcl     # widget tour
+build/make/tuish example/tcl/explorer.tcl .  # file browser (tabs and a tree)
+build/make/tuish example/tcl/image.tcl a.png # image viewer
+build/make/tuish example/tcl/canvas.tcl      # a clock and shapes you can drag
+build/make/tuish example/tcl/windows.tcl     # moving, maximizing and minimizing windows, and the taskbar
+build/make/tuish example/tcl/style.tcl       # a dark color scheme made with ttk::style
 ```
 
 Anything written to standard output or standard error while the screen is in use (`puts`, `printf`, output of child
@@ -211,7 +212,7 @@ With `TUITK_OPTS=backend:web`, the screen is shown in a browser instead of the t
 written to standard error.
 
 ```sh
-TUITK_OPTS=backend:web build/make/tuish example/widgets.tcl
+TUITK_OPTS=backend:web build/make/tuish example/tcl/widgets.tcl
 # tuitk: open http://127.0.0.1:8080/?t=... in a browser
 ```
 
@@ -310,7 +311,7 @@ widgets stay in characters. `postscript` and `-stipple` are not supported.
 
 ## Using tuitk from C
 
-Call `Tuitk_Init` instead of `Tk_Init` ([example/hello.c](../example/hello.c)).
+Call `Tuitk_Init` instead of `Tk_Init` ([example/c/hello.c](../example/c/hello.c)).
 Existing code builds without source changes if you put `include/tuitk_compat` first on the include path and link
 tuitk (plus libm on Linux) instead of libtk.
 

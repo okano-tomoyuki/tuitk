@@ -47,6 +47,7 @@ python3 -m tuitkinter --attach demo                # 別の端末で
 pip install tuitkinter
 python3 -m tuitkinter app.py                  # app.pyは変更不要
 python3 -m tuitkinter --pixels 8x16 app.py    # 大きさをピクセルで指定しているプログラム
+python3 -m tuitkinter --demo                  # 部品めぐりの見本
 ```
 
 ![変更していないtkinterのプログラムを端末で動かす](docs/images/python.gif)
@@ -57,7 +58,13 @@ Linux(x86_64、ARM64)、Windows(x64)、macOS(Apple Silicon)にはwheelがあり�
 
 ### Tcl/Tk(tuish)
 
-ソースからビルドします。Cコンパイラ、make、pkg-config、Tclの開発用ファイル(Tcl 8.6か、Tcl 9)が必要です。
+`pip install tuitkinter`で`tuish`も入ります。PythonのtkinterのTclで、Tcl/Tkのスクリプトを動かします。
+
+```sh
+tuish example/tcl/widgets.tcl
+```
+
+手元のTclで使う場合や、Cから使う場合は、ソースからビルドします。Cコンパイラ、make、pkg-config、Tclの開発用ファイル(Tcl 8.6か、Tcl 9)が必要です。
 
 ```sh
 sudo apt install build-essential pkg-config tcl-dev    # Debian/Ubuntu
@@ -66,7 +73,7 @@ sudo apt install build-essential pkg-config tcl-dev    # Debian/Ubuntu
 git clone https://github.com/okano-tomoyuki/tuitk.git
 cd tuitk
 make
-build/make/tuish example/widgets.tcl
+build/make/tuish example/tcl/widgets.tcl
 ```
 
 最初のスクリプト:
@@ -98,6 +105,8 @@ pack .l .e .b
 | 窓とタスクバー | canvas |
 |---|---|
 | ![窓とタスクバー](docs/images/windows.gif) | ![canvas](docs/images/canvas.gif) |
+
+プログラムは[example/py](example/py)(Python)と[example/tcl](example/tcl)(Tcl/Tk)にあります。
 
 ## 対応状況
 

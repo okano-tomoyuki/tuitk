@@ -1,4 +1,4 @@
-# canvas drawn with Braille and box-drawing characters (example/canvas.tcl). Run from the repository root: vhs docs/tapes/canvas.tape
+# canvas drawn with Braille and box-drawing characters (example/tcl/canvas.tcl). Run from the repository root: vhs docs/tapes/canvas.tape
 Output docs/images/canvas.gif
 Set Shell bash
 Set FontFamily "DejaVu Sans Mono"
@@ -14,7 +14,7 @@ Type "export PATH=$PWD/build/make:$PATH && clear"
 Enter
 Show
 
-Type "tuish example/canvas.tcl"
+Type "tuish example/tcl/canvas.tcl"
 Sleep 300ms
 Enter
 Sleep 4s

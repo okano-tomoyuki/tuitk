@@ -52,7 +52,15 @@ python3 -m tuitkinter app.py                    # app.py is not modified
 python3 -m tuitkinter --pixels 8x16 app.py      # for programs that give sizes in pixels
 python3 -m tuitkinter --root zoomed app.py      # fill the terminal (normal, zoomed or fullscreen)
 python3 -m tuitkinter --opts x11 app.py         # tuitk options, as in TUITK_OPTS (see below)
+python3 -m tuitkinter --demo                    # a tour of the widgets
 ```
+
+`--demo` runs [example/py/widgets.py](../example/py/widgets.py), which comes in the package. The other programs in
+[example/py](../example/py) show windows and the taskbar (`windows.py`), a canvas (`canvas.py`) and a plain tkinter
+program sized in pixels (`customers.py`).
+
+The package also installs the `tuish` command, which runs Tcl/Tk scripts with the Tcl of your `tkinter`
+(`tuish app.tcl`). It takes the same options as the `tuish` built from source ([Running scripts](usage.md#running-scripts)).
 
 With `python3 -m tuitkinter`, everything is shown in the terminal, including what libraries use. Output of `print`
 while the screen is in use is shown after the program ends.
@@ -108,7 +116,7 @@ because one pixel becomes one character. Telling how many pixels make one charac
 original:
 
 ```sh
-python3 -m tuitkinter --pixels 8x16 example/customers.py
+python3 -m tuitkinter --pixels 8x16 example/py/customers.py
 ```
 
 In the program, call `tk.pixelcell(8, 16)` before `Tk()`.

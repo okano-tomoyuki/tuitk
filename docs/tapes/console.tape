@@ -14,7 +14,7 @@ Type "export PATH=$PWD/build/make:$PATH COLORTERM=truecolor && clear"
 Enter
 Show
 
-Type "tuish --console example/widgets.tcl"
+Type "tuish --console example/tcl/widgets.tcl"
 Sleep 300ms
 Enter
 Sleep 1500ms

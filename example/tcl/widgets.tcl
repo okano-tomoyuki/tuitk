@@ -1,5 +1,5 @@
-# A tour of the supported widgets.  tuish example/widgets.tcl
-# Also runs on real Tk: wish example/widgets.tcl
+# A tour of the supported widgets.  tuish example/tcl/widgets.tcl
+# Also runs on real Tk: wish example/tcl/widgets.tcl
 package require Tk
 
 wm title . "tuitk widgets"

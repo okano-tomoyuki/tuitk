@@ -18,14 +18,16 @@ Python(tkinter)からの使い方は、[Pythonからの利用](python.md)を見�
 ## スクリプトの実行
 
 スクリプトは、`wish`の代わりに`tuish`で実行します。スクリプトはUTF-8で書いてください。
+`tuish`は、`make`で`build/make/tuish`として作られるほか、`pip install tuitkinter`でも`tuish`として入ります
+(PythonのtkinterのTclを使います)。どちらも使い方は同じです。
 
 ```sh
-build/make/tuish example/widgets.tcl     # ウィジェット一覧
-build/make/tuish example/explorer.tcl .  # ファイルの閲覧(タブとツリー)
-build/make/tuish example/image.tcl a.png # 画像の表示
-build/make/tuish example/canvas.tcl      # 時計と、ドラッグで動かせる図形
-build/make/tuish example/windows.tcl     # 窓の移動・最大化・最小化とタスクバー
-build/make/tuish example/style.tcl       # ttk::styleで暗い配色にした例
+build/make/tuish example/tcl/widgets.tcl     # ウィジェット一覧
+build/make/tuish example/tcl/explorer.tcl .  # ファイルの閲覧(タブとツリー)
+build/make/tuish example/tcl/image.tcl a.png # 画像の表示
+build/make/tuish example/tcl/canvas.tcl      # 時計と、ドラッグで動かせる図形
+build/make/tuish example/tcl/windows.tcl     # 窓の移動・最大化・最小化とタスクバー
+build/make/tuish example/tcl/style.tcl       # ttk::styleで暗い配色にした例
 ```
 
 画面を使っている間に標準出力や標準エラー出力へ書いたもの(`puts`、`printf`、子プロセスの出力など)は、
@@ -197,7 +199,7 @@ F6とShift+F6でも順に移れます。`tuitk::taskbar on|off|auto`と`TUITK_OP
 `TUITK_OPTS=backend:web`を指定すると、端末の代わりにブラウザに表示します。起動すると、開くURLを標準エラー出力に書きます。
 
 ```sh
-TUITK_OPTS=backend:web build/make/tuish example/widgets.tcl
+TUITK_OPTS=backend:web build/make/tuish example/tcl/widgets.tcl
 # tuitk: open http://127.0.0.1:8080/?t=... in a browser
 ```
 
@@ -291,7 +293,7 @@ canvasの`winfo width`と`winfo height`もピクセル単位です。`winfo reqw
 
 ## Cからの利用
 
-Cからは`Tk_Init`の代わりに`Tuitk_Init`を呼びます([example/hello.c](../../example/hello.c))。
+Cからは`Tk_Init`の代わりに`Tuitk_Init`を呼びます([example/c/hello.c](../../example/c/hello.c))。
 既存のコードは、`include/tuitk_compat`をインクルードパスの先頭に置き、libtkの代わりにtuitk(Linuxではlibmも)を
 リンクすれば、ソースを変えずにビルドできます。
 

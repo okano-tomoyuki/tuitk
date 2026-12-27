@@ -100,7 +100,7 @@ add_executable(tuish app/tuish.c)
 target_link_libraries(tuish PRIVATE tuitk)
 
 if(TUITK_BUILD_EXAMPLES)
-    add_executable(hello example/hello.c)
+    add_executable(hello example/c/hello.c)
     target_link_libraries(hello PRIVATE tuitk)
 endif()
 

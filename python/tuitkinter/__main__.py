@@ -1,6 +1,6 @@
 """python -m tuitkinter ?--opts 指定? ?--pixels 幅x高さ? ?--root 状態? ?--console? app.py ?引数...? / ... -m モジュール ?引数...?
 
-引数が無ければ、空の窓とPythonのコンソールを開く。
+引数が無ければ、空の窓とPythonのコンソールを開く。--demoは、部品めぐりの見本(example/py/widgets.py)を動かす。
 """
 import os
 import re
@@ -11,10 +11,10 @@ from . import _console, _loader
 
 USAGE = """\
 usage: python -m tuitkinter [--opts LIST] [--pixels WxH] [--root STATE] [--console]
-                            [--allow-attach[=NAME]] [-m module | file.py] [args ...]
+                            [--allow-attach[=NAME]] [-m module | file.py | --demo] [args ...]
 
 Run an unmodified tkinter program in the terminal. Without a program, open an empty
-window and a Python console.
+window and a Python console. --demo runs a tour of the widgets.
 
   --opts LIST    tuitk options, as in TUITK_OPTS (such as x11,root:zoomed).
                  They are applied after those in TUITK_OPTS.
@@ -47,7 +47,7 @@ def fail(message):
 def main():
     args = sys.argv[1:]
     console = False
-    while args and args[0].startswith("--") and args[0] not in ("--help",):
+    while args and args[0].startswith("--") and args[0] not in ("--help", "--demo"):
         option, equal, value = args.pop(0).partition("=")
         if option == "--console" and not equal:
             console = True
@@ -89,6 +89,8 @@ def main():
         return 0
     if console:
         _console.bind_key()
+    if args[0] == "--demo":
+        args[:1] = ["-m", __package__ + "._demo"]
     if args[0] == "-m":
         if len(args) < 2:
             return fail("-m needs a module name")

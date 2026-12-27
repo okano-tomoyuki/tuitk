@@ -214,8 +214,8 @@ test snapshot-3.2 {最大化した窓} -body {
     snapshot zoomed
 } -cleanup snapshotCleanup -result {}
 
-test snapshot-4.1 {example/widgets.tcl} -body {
-    source -encoding utf-8 [file join [file dirname $testDir] example widgets.tcl]
+test snapshot-4.1 {example/tcl/widgets.tcl} -body {
+    source -encoding utf-8 [file join [file dirname $testDir] example tcl widgets.tcl]
     snapshot example-widgets
 } -cleanup snapshotCleanup -result {}
 

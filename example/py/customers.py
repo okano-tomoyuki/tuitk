@@ -1,7 +1,7 @@
 """A plain tkinter program that sizes everything in pixels. Nothing in this file is changed for the terminal.
 
-    python3 example/customers.py                                  shows a window
-    python3 -m tuitkinter --pixels 8x16 example/customers.py      shows it in the terminal
+    python3 example/py/customers.py                                  shows a window
+    python3 -m tuitkinter --pixels 8x16 example/py/customers.py      shows it in the terminal
 """
 import csv
 import tkinter as tk

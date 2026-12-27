@@ -14,7 +14,7 @@ Type "export PATH=$PWD/build/make:$PATH && clear"
 Enter
 Show
 
-Type "tuish example/widgets.tcl"
+Type "tuish example/tcl/widgets.tcl"
 Sleep 300ms
 Enter
 Sleep 1500ms

@@ -1,4 +1,4 @@
-# An unmodified tkinter program (example/customers.py) in the terminal. Run from the repository root: vhs docs/tapes/python.tape
+# An unmodified tkinter program (example/py/customers.py) in the terminal. Run from the repository root: vhs docs/tapes/python.tape
 Output docs/images/python.gif
 Set Shell bash
 Set FontFamily "DejaVu Sans Mono"
@@ -14,7 +14,7 @@ Type "export PYTHONPATH=$PWD/build/python && clear"
 Enter
 Show
 
-Type "python3 -m tuitkinter --pixels 8x16 example/customers.py"
+Type "python3 -m tuitkinter --pixels 8x16 example/py/customers.py"
 Sleep 300ms
 Enter
 Sleep 2s

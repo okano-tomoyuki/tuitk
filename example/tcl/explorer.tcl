@@ -1,5 +1,5 @@
 # Shows a folder as a tree and reads the chosen file in the next tab.
-# Usage: tuish example/explorer.tcl ?folder?     Also runs on real Tk (wish)
+# Usage: tuish example/tcl/explorer.tcl ?folder?     Also runs on real Tk (wish)
 package require Tk
 
 wm title . "tuitk explorer"
