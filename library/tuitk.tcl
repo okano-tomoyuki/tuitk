@@ -2849,9 +2849,8 @@ proc ::tuitk::attach::View {name} {
     set code [catch {tuitk::attach view $h} r]
     if {!$code && [lindex $r 0] eq "viewing"} {
         # ほかの端末で見ている。最後の入力からの時間を見せて尋ねる(切れた接続の残りなら、Enterだけで引き継げる)
-        puts -nonewline stderr "$name is being viewed in another terminal (last input [Ago [lindex $r 1]]).\nTake over? \[Y/n\] "
-        flush stderr
-        if {[gets stdin answer] < 0 || [string match -nocase n* [string trim $answer]]} {
+        set ask "$name is being viewed in another terminal (last input [Ago [lindex $r 1]]).\nTake over? \[Y/n\] "
+        if {[catch {tuitk::attach ask $ask} answer] || [string match -nocase n* [string trim $answer]]} {
             tuitk::attach disconnect $h
             return 0
         }

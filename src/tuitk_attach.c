@@ -13,6 +13,7 @@
  *   tuitk::attach view ハンドル ?-takeover?   表示側になる(端末を使う)。ほかの表示側がいれば{viewing 秒数}を返す
  *   tuitk::attach disconnect ハンドル
  *   tuitk::attach secret 案内   端末から表示せずに読む(パスワード)
+ *   tuitk::attach ask 案内      標準エラーに尋ね、端末から1行読む(Windowsではまだ使えない)
  *   tuitk::attach terminal      標準入力と標準出力が端末なら1
  *
  * やり取りは「種類 長さ\n中身」の並び(中身はUTF-8)。
@@ -862,6 +863,13 @@ static int Request(Tcl_Interp *interp, Tcl_Obj *handle, const char *type, Tcl_Ob
 #define VIEW_SIZE_WAIT 100   /* 端末の大きさを確かめ直す間隔(ミリ秒) */
 
 #ifdef _WIN32
+static int Ask(Tcl_Interp *interp, const char *prompt)
+{
+    (void)prompt;
+    Tcl_SetObjResult(interp, Tcl_NewStringObj("--view is not available on Windows yet", -1));
+    return TCL_ERROR;
+}
+
 static int ViewRemote(Tcl_Interp *interp, Remote *r, int takeover)
 {
     (void)r;
@@ -870,6 +878,32 @@ static int ViewRemote(Tcl_Interp *interp, Remote *r, int takeover)
     return TCL_ERROR;
 }
 #else
+/*
+ * 標準エラーに尋ね、端末(標準入力)から1行読む。Tclのstdinのチャネルは通さず、1バイトずつ読む(行より先を
+ * 読み込んでしまわないように。続く入力は表示側がアプリへ送る)。端末が閉じられたらエラー
+ */
+static int Ask(Tcl_Interp *interp, const char *prompt)
+{
+    Tcl_DString line;
+    unsigned char b;
+    int got;
+    fputs(prompt, stderr);
+    fflush(stderr);
+    Tcl_DStringInit(&line);
+    while ((got = TuiPlatform_ReadTerminal(&b, -1)) >= 0 && b != '\n') {
+        if (got > 0 && b != '\r') {
+            Tcl_DStringAppend(&line, (const char *)&b, 1);
+        }
+    }
+    if (got < 0) {
+        Tcl_DStringFree(&line);
+        Tcl_SetObjResult(interp, Tcl_NewStringObj("the terminal was closed", -1));
+        return TCL_ERROR;
+    }
+    Tcl_DStringResult(interp, &line);
+    return TCL_OK;
+}
+
 /* ctrl-文字 か off。文字は小文字にする(vtinはCtrlと英字を小文字で返す)。指定が無ければCtrl-]。誤りなら-1 */
 static int ParseDetachKey(const char *s, unsigned *key)
 {
@@ -1045,14 +1079,14 @@ static void AddName(void *cd, const char *name)
 
 int TuiAttach_Cmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *const objv[])
 {
-    static const char *const subs[] = {"listen", "stop", "status",     "list",   "connect",  "login",
-                                       "send",   "view", "disconnect", "secret", "terminal", NULL};
+    static const char *const subs[] = {"listen", "stop",       "status", "list", "connect",  "login", "send",
+                                       "view",   "disconnect", "secret", "ask",  "terminal", NULL};
 
-    enum { LISTEN, STOP, STATUS, LIST, CONNECT, LOGIN, SEND, VIEW, DISCONNECT, SECRET, TERMINAL };
+    enum { LISTEN, STOP, STATUS, LIST, CONNECT, LOGIN, SEND, VIEW, DISCONNECT, SECRET, ASK, TERMINAL };
 
-    static const int argc[] = {-1, 2, 2, 2, 3, 4, 4, -1, 3, 3, 2};
-    static const char *const usage[] = {NULL,     "",       "",       "", "name", "handle password", "handle source",
-                                        "handle", "handle", "prompt", ""};
+    static const int argc[] = {-1, 2, 2, 2, 3, 4, 4, -1, 3, 3, 3, 2};
+    static const char *const usage[] = {
+        NULL, "", "", "", "name", "handle password", "handle source", "handle", "handle", "prompt", "prompt", ""};
     App *app = (App *)cd;
     int k;
 
@@ -1124,6 +1158,8 @@ int TuiAttach_Cmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *const ob
         free(s);
         return TCL_OK;
     }
+    case ASK:
+        return Ask(interp, Tcl_GetString(objv[2]));
     case TERMINAL:
         Tcl_SetObjResult(interp, Tcl_NewBooleanObj(TuiPlatform_IsTerminal()));
         return TCL_OK;

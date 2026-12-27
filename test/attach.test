@@ -75,7 +75,8 @@ printed} 42 {1 {invalid command name "nosuch"
 
 test attach-2.2 {つないでいる間は画面の右下に出す} -body {
     tuitk::attach listen $attachName -password secret
-    lassign [attachRun "lindex \[tuitk::screen\] end\n" secret] attachCode attachLast
+    # 認証の直後に届いた命令は、右下を描き直す前に評価されることがある(描き直しはアイドルのとき)
+    lassign [attachRun "update idletasks; lindex \[tuitk::screen\] end\n" secret] attachCode attachLast
     # 切れたことに待ち受け側が気づくまで(Windowsでは一定の間隔で確かめる)
     after 200 {set ::attachWait 1}
     vwait ::attachWait

@@ -859,7 +859,11 @@ class Display(unittest.TestCase):
         self.assertEqual((first.wait(10), b"another viewer took over" in out), (0, True), out)
         self.read(m2, b"\033[?1049h")
         os.write(m2, b"x\035y\r")                               # 切り離しのキーでなければ、そのまま届く(Entryは
-        self.assertEqual(self.expect("entry"), "entry okxy")      # 制御文字を入れない)
+        try:
+            entry = self.expect("entry")                          # 制御文字を入れない)
+        except AssertionError:
+            self.fail("no input reached the program; the viewer printed %r" % self.read(m2, b"never", 2))
+        self.assertEqual(entry, "entry okxy")
         os.write(m2, b"\033[103;5u")                             # Kittyの方式で届いたCtrl-gでも離れる
         out = self.read(m2, b"]\r")
         self.assertEqual(second.wait(10), 0, out)
