@@ -6,7 +6,7 @@ tkinterの上に作られた有名なライブラリが、`python3 -m tuitkinter
 
 ## 結果
 
-2026-12-27に、tuitkinter 0.3.0の後の開発版(次の版として出す予定)で、Debian 12(Python 3.11、Tcl/Tk 8.6)とFedora 45(Python 3.15、Tcl/Tk 9.0)の上で確かめました。どちらもx86_64です。両方で同じ結果でした。
+2026-12-27に、0.4.0になった開発版のtuitkinterで、Debian 12(Python 3.11、Tcl/Tk 8.6)とFedora 45(Python 3.15、Tcl/Tk 9.0)の上で確かめました。どちらもx86_64です。両方で同じ結果でした。
 
 | ライブラリ | 版 | 結果 | 補足 |
 |---|---|---|---|
@@ -37,7 +37,7 @@ tkinterの上に作られた有名なライブラリが、`python3 -m tuitkinter
 tools/compat_docker.sh                          # Debian 12。画面とログはcompat-out/に出る
 COMPAT_IMAGE=fedora:latest tools/compat_docker.sh
 TUITK_OPTS=x11 tools/compat_docker.sh customtkinter_demo    # tuitkの指定はコンテナに渡す
-make sdist && COMPAT_TUITKINTER=dist/tuitkinter-0.3.0.tar.gz tools/compat_docker.sh   # PyPIでなく手元のsdistで
+make sdist && COMPAT_TUITKINTER=dist/tuitkinter-0.4.0.tar.gz tools/compat_docker.sh   # PyPIでなく手元のsdistで
 DOCKER=podman tools/compat_docker.sh
 python3 -m tuitkinter --pixels 8x16 tools/compat/cases/customtkinter_demo.py   # 一つを自分で見る
 ```
