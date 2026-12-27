@@ -722,6 +722,155 @@ class TerminalOutput(unittest.TestCase):
         self.assertEqual((code, during), (0, ["os-write", "child", "tcl", "os-error"]))
 
 
+@unittest.skipIf(os.name == "nt", "表示側(--view)はPOSIXだけ")
+class Display(unittest.TestCase):
+    """TUITK_OPTS=display:名前で動かし、別の端末(pty)から python -m tuitkinter --view で繋ぐ"""
+
+    # 端末の大きさが変わるたびに出し、Entryで打たれたものを出す。qで終わる
+    APP = """
+        import sys, tkinter as tk
+        r = tk.Tk(screenName=sys.argv[1])
+        e = tk.Entry(r)
+        e.pack()
+        e.focus()
+        e.bind("<Return>", lambda ev: print("entry", e.get(), flush=True))
+        r.bind("<q>", lambda ev: r.destroy())
+        last = []
+        def size():
+            s = (r.winfo_screenwidth(), r.winfo_screenheight())
+            if s != tuple(last):
+                last[:] = s
+                print("size %dx%d" % s, flush=True)
+            r.after(50, size)
+        print("ready", flush=True)
+        size()
+        r.mainloop()
+        """
+
+    def setUp(self):
+        import queue, threading
+        self.name = "pyview-%d" % os.getpid()
+        self.dir = tempfile.TemporaryDirectory()
+        path = os.path.join(self.dir.name, "app.py")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(textwrap.dedent(self.APP))
+        self.env = dict(os.environ, PYTHONPATH=PACKAGE, TERM="xterm-256color", PYTHONIOENCODING="utf-8",
+                        TUITK_OPTS="attach-auth:none,taskbar:off")
+        self.app = subprocess.Popen([sys.executable, "-m", "tuitkinter", path, self.name], env=self.env,
+                                    stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                    encoding="utf-8")
+        self.lines = queue.Queue()
+        threading.Thread(target=lambda: [self.lines.put(l.strip()) for l in self.app.stdout], daemon=True).start()
+        self.assertEqual(self.expect("ready"), "ready")
+        self.assertEqual(self.expect("size"), "size 80x24")       # 表示側が繋がるまでは、sizeの既定の大きさ
+
+    def tearDown(self):
+        if self.app.poll() is None:
+            self.app.kill()
+        self.app.wait(10)
+        self.app.stdout.close()
+        self.app.stderr.close()
+        self.dir.cleanup()
+
+    def expect(self, prefix):
+        """アプリが、prefixで始まる行を出すまで待つ"""
+        import queue
+        while True:
+            try:
+                line = self.lines.get(timeout=20)
+            except queue.Empty:
+                self.fail("the program did not print %r" % prefix)
+            if line.startswith(prefix):
+                return line
+
+    def view(self, cols=60, rows=12, name=None, opts=""):
+        """表示側を端末(pty)の中で動かす。(プロセス, 端末の親の側)を返す"""
+        import fcntl, pty, struct, termios
+        master, slave = pty.openpty()
+        fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", rows, cols, 0, 0))
+        env = dict(self.env, TUITK_OPTS=opts + ",display:" + self.name)   # 受け継いだdisplayでは待ち受けない
+        p = subprocess.Popen([sys.executable, "-m", "tuitkinter", "--view", self.name if name is None else name],
+                             env=env, stdin=slave, stdout=slave, stderr=slave, close_fds=True)
+        os.close(slave)
+        return p, master
+
+    def read(self, master, until, timeout=20):
+        """端末に、untilが届くか閉じられるまで読む"""
+        import select, time
+        data, end = b"", time.time() + timeout
+        while until not in data and time.time() < end and select.select([master], [], [], 0.5)[0]:
+            try:
+                chunk = os.read(master, 65536)
+            except OSError:
+                break
+            if not chunk:
+                break
+            data += chunk
+        return data
+
+    def resize(self, master, cols, rows):
+        import fcntl, struct, termios
+        fcntl.ioctl(master, termios.TIOCSWINSZ, struct.pack("HHHH", rows, cols, 0, 0))
+
+    def test_view(self):
+        p, master = self.view(name="")                            # 名前を省くと、待ち受けている1つに繋ぐ
+        self.assertEqual(self.expect("size"), "size 60x12")       # 表示側の端末の大きさに合わせる
+        self.assertIn(b"\033[?1049h", self.read(master, b"\033[?1049h"))
+        os.write(master, b"abc\r")
+        self.assertEqual(self.expect("entry"), "entry abc")       # 表示側の入力がアプリに届く
+        self.resize(master, 70, 20)
+        self.assertEqual(self.expect("size"), "size 70x20")
+        os.write(master, b"\035")                                # Ctrl-]で離れる。アプリは動き続ける
+        out = self.read(master, b"]\r")
+        self.assertEqual((p.wait(10), out.rstrip().endswith(b"[detached from %s]" % self.name.encode())), (0, True), out)
+        os.close(master)
+        self.assertIsNone(self.app.poll())
+        p, master = self.view(40, 10)                             # 繋ぎ直せる
+        self.assertEqual(self.expect("size"), "size 40x10")
+        self.read(master, b"\033[?1049h")
+        os.write(master, b"q")                                    # アプリが終わると、表示側も終わる
+        out = self.read(master, b"exited]")
+        self.assertEqual((p.wait(10), out.rstrip().endswith(b"[%s: the program exited]" % self.name.encode())), (0, True),
+                         out)
+        os.close(master)
+        self.assertEqual(self.app.wait(10), 0)
+
+    def test_take_over_and_detach_key(self):
+        first, m1 = self.view()
+        self.assertEqual(self.expect("size"), "size 60x12")
+        self.read(m1, b"\033[?1049h")
+        second, m2 = self.view(50, 15, opts="detach-key:ctrl-g")  # 後から繋いだ表示側が引き継ぐ
+        self.assertEqual(self.expect("size"), "size 50x15")
+        out = self.read(m1, b"over]")
+        self.assertEqual((first.wait(10), b"another viewer took over" in out), (0, True), out)
+        self.read(m2, b"\033[?1049h")
+        os.write(m2, b"x\035y\r")                               # 切り離しのキーでなければ、そのまま届く(Entryは
+        self.assertEqual(self.expect("entry"), "entry xy")        # 制御文字を入れない)
+        os.write(m2, b"\033[103;5u")                             # Kittyの方式で届いたCtrl-gでも離れる
+        out = self.read(m2, b"]\r")
+        self.assertEqual(second.wait(10), 0, out)
+        self.assertIn(b"[detached from", out)
+        for m in (m1, m2):
+            os.close(m)
+
+    def test_unknown_size(self):
+        # シリアルの線のように端末の大きさが分からなければ(0x0)、表示側のsizeの指定を使う
+        p, master = self.view(0, 0, opts="size:33x11")
+        self.assertEqual(self.expect("size"), "size 33x11")
+        self.read(master, b"\033[?1049h")
+        os.write(master, b"\035")
+        self.read(master, b"]\r")
+        self.assertEqual(p.wait(10), 0)
+        os.close(master)
+
+    def test_refuse(self):
+        rc, out, err = run("", module=["--view", "pyview-none-%d" % os.getpid()])
+        self.assertEqual((rc, err.strip()), (1, 'tuitkinter: no program is accepting attach as "pyview-none-%d"'
+                                                % os.getpid()))
+        rc, out, err = run("", module=["--view", self.name])     # 端末が無い
+        self.assertEqual((rc, err.strip()), (1, "tuitkinter: --view needs a terminal"))
+
+
 class Widgets(unittest.TestCase):
     def test_tk_widgets(self):
         names = ("Frame LabelFrame Label Button Checkbutton Radiobutton Entry Spinbox Listbox Scrollbar Scale "

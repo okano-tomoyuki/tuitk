@@ -19,8 +19,13 @@ The library (`TUITK_VERSION` in `include/tuitk.h`) and the Python package `tuitk
   `tuitk::option`, which reads them and changes those that take effect while the program runs
 - The `wheel:buttons` option (or `x11`), which reports the mouse wheel as buttons 4 and 5, as Tk 8.6 on X11 does,
   for programs that bind only `<Button-4>` and `<Button-5>` (CustomTkinter's scrollable frame and others)
-- Tk's own options in a script's arguments: `-name` and `-geometry` take effect, and `-display`, `-sync`, `-use`,
-  `-visual` and `-colormap` are accepted and ignored. As in Tk, they are removed from `argv`
+- Showing the screen in another terminal: a program started with `TUITK_OPTS=display:name` needs no terminal
+  (it can run as a service), and shows its screen in a terminal that connects with `tuish --view name` or
+  `python3 -m tuitkinter --view name`, for example over SSH or with `podman exec`. Ctrl-] (the `detach-key` option)
+  detaches and leaves the program running. Not available on Windows yet
+- Tk's own options in a script's arguments: `-name`, `-geometry` and `-display` (the same as `display:name`;
+  X11 values such as `:0` are ignored) take effect, and `-sync`, `-use`, `-visual` and `-colormap` are accepted and
+  ignored. As in Tk, they are removed from `argv`. `tkinter.Tk(screenName="name")` is the same as `-display`
 - `Tuitk_SetOptions()` and `Tuitk_GetOption()` in the C API
 - `tools/compat`, which checks whether libraries built on tkinter (CustomTkinter, tksheet, ttkbootstrap, matplotlib,
   turtle, IDLE and others) run on tuitkinter, and `tools/compat_docker.sh`, which runs it in a container. The
@@ -37,6 +42,8 @@ The library (`TUITK_VERSION` in `include/tuitk.h`) and the Python package `tuitk
 
 ### Fixed
 
+- A program stops accepting attach when its main window is destroyed. Before, a Python program that went on after
+  `root.destroy()` still accepted clients
 - A classic `button`, `label` and the like with an image accept `-width` and `-height` with units (`18p`), as in Tk.
   Without an image they stay whole numbers of characters
 - `wm frame` returns the window's id, as Tk does for a window without a frame, instead of an empty string

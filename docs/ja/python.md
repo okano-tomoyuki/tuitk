@@ -79,6 +79,16 @@ python3 -m tuitkinter --attach demo                                            #
 
 ![動いているtkinterのプログラムに、別の端末からつなぐ](../images/attach.gif)
 
+`TUITK_OPTS=display:名前`(か`tkinter.Tk(screenName="名前")`)で起動したプログラムは、画面を自分の端末でなく、
+`python3 -m tuitkinter --view 名前`で繋いだ端末に出します。たとえば、サービスとして動いているプログラムにSSHから繋げます。
+Ctrl-]で切り離し、プログラムは動かしたままにします。[別の端末に画面を出す](usage.md#別の端末に画面を出す)を
+参照してください。
+
+```sh
+TUITK_OPTS=display:panel,attach-auth:none python3 -m tuitkinter app.py &   # プログラム。端末は使わない
+python3 -m tuitkinter --view panel                                         # 端末で。画面を出す
+```
+
 ## importの置き換え
 
 プログラムの側で切り替えるときは、`import`を置き換えます。

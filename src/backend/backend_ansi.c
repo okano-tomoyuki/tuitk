@@ -11,64 +11,10 @@
 #include "vtout.h"
 #include "../platform/platform.h"
 
-/* ボタンを押していない間の移動(1003)に対応しない端末では、ドラッグ中の移動(1002)だけになる。 */
-/* >3uは、Kittyのキーボード方式で、キーの区別(1)と、離したことの知らせ(2)を頼む。対応しない端末は無視する。 */
-/* 1004はフォーカスの知らせ。22;0tと23;0tは、題名をしまっておき、終わるときに戻す(xterm。対応しない端末は無視する)。 */
-#define ENTER                                                                                                          \
-    "\033[22;0t\033[?1049h\033[2J\033[?25l\033[?7l\033[?1002h\033[?1003h\033[?1006h\033[?2004h\033[?1004h\033[>3u"     \
-    "\033[>4;2m"
-#define LEAVE                                                                                                          \
-    "\033[>4m\033[<u\033[?1004l\033[?2004l\033[?1006l\033[?1003l\033[?1002l\033[0m\033[2J\033[H\033[?7h\033[?25h"      \
-    "\033[?1049l\033[23;0t"
-
 /* Escで始まる並びの、続きを待つ時間(ミリ秒)。 */
 #define ESC_DELAY 25
 
 static int scrW, scrH;
-
-static int StartsWith(const char *s, const char *prefix)
-{
-    return strncmp(s, prefix, strlen(prefix)) == 0;
-}
-
-/* 端末の色数。分からなければ16。 */
-static int Colors(const char *term)
-{
-    const char *s = TuiOpts_Get("colors"), *ct = getenv("COLORTERM");
-    if (s && *s) {
-        if (strcmp(s, "truecolor") == 0) {
-            return VT_TRUECOLOR;
-        }
-        if (strcmp(s, "256") == 0) {
-            return 256;
-        }
-        if (strcmp(s, "16") == 0) {
-            return 16;
-        }
-        if (strcmp(s, "8") == 0) {
-            return 8;
-        }
-        if (strcmp(s, "0") == 0) {
-            return 0;
-        }
-    }
-    if (strstr(term, "direct")) {
-        return VT_TRUECOLOR;
-    }
-    /* GNU screenは24ビットの指定を読み誤る。tmuxは、外側の端末に合わせて減色する。 */
-    if (!StartsWith(term, "screen") || getenv("TMUX")) {
-        if (ct && (strcmp(ct, "truecolor") == 0 || strcmp(ct, "24bit") == 0)) {
-            return VT_TRUECOLOR;
-        }
-        if (getenv("WT_SESSION")) {
-            return VT_TRUECOLOR;          /* Windows Terminal */
-        }
-    }
-    if (strstr(term, "256color")) {
-        return 256;
-    }
-    return StartsWith(term, "vt") ? 0 : 16;
-}
 
 static void Send(void)
 {
@@ -91,7 +37,7 @@ static int Start(char *err, size_t errlen)
         return -1;
     }
     fflush(stdout);
-    if (!TuiPlatform_OpenTerminal(ENTER, LEAVE)) {
+    if (!TuiPlatform_OpenTerminal(TUI_VT_ENTER, TUI_VT_LEAVE)) {
         snprintf(err, errlen, "cannot change the terminal settings");
         return -1;
     }
@@ -100,7 +46,7 @@ static int Start(char *err, size_t errlen)
         scrH = 24;
     }
     TuiVtIn_Reset();
-    TuiVtOut_Init(Colors(term), TuiPlatform_IsUtf8());
+    TuiVtOut_Init(TuiVtOut_Colors(term), TuiPlatform_IsUtf8());
     return 0;
 }
 
@@ -135,7 +81,7 @@ static int Poll(TuiInput *in)
         int w, h, got, resumed = TuiPlatform_TerminalResumed();
         if ((TuiPlatform_TermSize(&w, &h) && (w != scrW || h != scrH)) || resumed) {
             if (resumed) {
-                TuiVtOut_Init(Colors(getenv("TERM") ? getenv("TERM") : ""), TuiPlatform_IsUtf8());
+                TuiVtOut_Init(TuiVtOut_Colors(getenv("TERM")), TuiPlatform_IsUtf8());
             } else {
                 scrW = w;
                 scrH = h;

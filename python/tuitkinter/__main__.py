@@ -30,7 +30,13 @@ window and a Python console.
 
        python -m tuitkinter --attach [NAME]
 
-  Attach to a running program and run Python in it."""
+  Attach to a running program and run Python in it.
+
+       python -m tuitkinter --view [NAME]
+
+  Show the screen of a program started with TUITK_OPTS=display:NAME in this
+  terminal. Ctrl-] detaches and leaves the program running (change the key
+  with TUITK_OPTS=detach-key:ctrl-x)."""
 
 
 def fail(message):
@@ -51,6 +57,8 @@ def main():
             continue
         if option == "--attach" and not equal:
             return _console.attach_client(args[0] if args else "")
+        if option == "--view" and not equal:
+            return _console.view_client(args[0] if args else "")
         if option not in ("--pixels", "--root", "--opts"):
             return fail("unknown option " + option)
         if not equal:

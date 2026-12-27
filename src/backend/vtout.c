@@ -13,6 +13,52 @@ static int curX, curY;               /* 直前に指定したカーソルの位�
 static TuiCell style;                /* 端末に設定済みの色と属性 */
 static int styleKnown;
 
+static int StartsWith(const char *s, const char *prefix)
+{
+    return strncmp(s, prefix, strlen(prefix)) == 0;
+}
+
+int TuiVtOut_Colors(const char *term)
+{
+    const char *s = TuiOpts_Get("colors"), *ct = getenv("COLORTERM");
+    if (!term) {
+        term = "";
+    }
+    if (s && *s) {
+        if (strcmp(s, "truecolor") == 0) {
+            return VT_TRUECOLOR;
+        }
+        if (strcmp(s, "256") == 0) {
+            return 256;
+        }
+        if (strcmp(s, "16") == 0) {
+            return 16;
+        }
+        if (strcmp(s, "8") == 0) {
+            return 8;
+        }
+        if (strcmp(s, "0") == 0) {
+            return 0;
+        }
+    }
+    if (strstr(term, "direct")) {
+        return VT_TRUECOLOR;
+    }
+    /* GNU screenは24ビットの指定を読み誤る。tmuxは、外側の端末に合わせて減色する。 */
+    if (!StartsWith(term, "screen") || getenv("TMUX")) {
+        if (ct && (strcmp(ct, "truecolor") == 0 || strcmp(ct, "24bit") == 0)) {
+            return VT_TRUECOLOR;
+        }
+        if (getenv("WT_SESSION")) {
+            return VT_TRUECOLOR;          /* Windows Terminal */
+        }
+    }
+    if (strstr(term, "256color")) {
+        return 256;
+    }
+    return StartsWith(term, "vt") ? 0 : 16;
+}
+
 void TuiVtOut_Init(int colors, int utf8)
 {
     colorCount = colors;

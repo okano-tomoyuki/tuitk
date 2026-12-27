@@ -36,7 +36,7 @@ proc optsRun {opts env args} {
 test opts-1.1 {すべての名前と値。テストはbackend:headless,size:80x24で動いている} -body {
     set d [tuitk::option]
     list [dict get $d backend] [dict get $d size] [dict get $d wheel] [lsort [dict keys $d]]
-} -result {headless 80x24 {} {ambiguous attach attach-auth backend cell-pixels colors console graphics max-fps output root size taskbar title web wheel}}
+} -result {headless 80x24 {} {ambiguous attach attach-auth backend cell-pixels colors console detach-key display graphics max-fps output root size taskbar title web wheel}}
 
 test opts-1.2 {誤り} -body {
     list [catch {tuitk::option bogus} m1] $m1 [catch {tuitk::option root zoomed} m2] $m2 \

@@ -79,6 +79,16 @@ python3 -m tuitkinter --attach demo                                            #
 
 ![Attaching to a running tkinter program from another terminal](images/attach.gif)
 
+A program started with `TUITK_OPTS=display:name` (or `tkinter.Tk(screenName="name")`) shows its screen not in its
+own terminal but in one that connects with `python3 -m tuitkinter --view name`, for example over SSH to a program
+running as a service. Ctrl-] detaches and leaves it running. See
+[Showing the screen in another terminal](usage.md#showing-the-screen-in-another-terminal).
+
+```sh
+TUITK_OPTS=display:panel,attach-auth:none python3 -m tuitkinter app.py &   # the program, with no terminal
+python3 -m tuitkinter --view panel                                         # in a terminal: shows its screen
+```
+
 ## Replacing the import
 
 To switch in the program itself, replace the import:

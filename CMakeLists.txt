@@ -68,6 +68,7 @@ add_library(tuitk
     src/backend/backend_${TUITK_SCREEN}.c
     src/backend/backend_headless.c
     src/backend/backend_web.c
+    src/backend/backend_display.c
     src/backend/vtin.c
     src/backend/vtout.c
     src/platform/platform_${TUITK_PLATFORM}.c

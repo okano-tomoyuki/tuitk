@@ -2753,11 +2753,17 @@ proc ::tuitk::attach::Evaluate {source} {
 }
 
 # 待ち受けを始め、名前を返す。nameが空かonなら「アプリの名前-pid」。authとpasswordは空なら指定しない
+# 待ち受ける名前。onか空なら、もう待ち受けていればその名前、でなければアプリの名前とプロセスの番号から作る
+proc ::tuitk::attach::Name {name} {
+    if {$name ni {"" on 1}} {return $name}
+    set st [tuitk::attach status]
+    if {[dict get $st listening]} {return [dict get $st name]}
+    regsub -all {[^A-Za-z0-9._-]} [tk appname] _ base
+    return [string range [string trimleft $base .] 0 29]-[pid]
+}
+
 proc ::tuitk::attach::Start {name auth password} {
-    if {$name in {"" on 1}} {
-        regsub -all {[^A-Za-z0-9._-]} [tk appname] _ base
-        set name [string range [string trimleft $base .] 0 29]-[pid]
-    }
+    set name [Name $name]
     set opts {}
     if {$auth ne ""} {lappend opts -auth $auth}
     if {$password ne ""} {lappend opts -password $password}
@@ -2786,26 +2792,68 @@ proc ::tuitk::attach::FromEnv {name} {
     Start $name $auth [EnvPassword]
 }
 
+# TUITK_OPTS=display:名前(Tkの-display、tkinterのscreenNameも同じ)。表示側(--view)を受ける。画面は、表示側が
+# 繋がるまで誰にも見せない。attachも指定されていれば、同じ名前で命令も受ける
+proc ::tuitk::attach::Display {} {
+    set name [Name [tuitk::option display]]
+    set opts [list -commands 0 -display 1]
+    set auth [tuitk::option attach-auth]
+    set password [EnvPassword]
+    if {$auth ne ""} {lappend opts -auth $auth}
+    if {$password ne ""} {lappend opts -password $password}
+    tuitk::attach listen $name {*}$opts
+    return $name
+}
+
+# 繋ぐ先。名前が無ければ、待ち受けているものが1つだけのときにそれを選ぶ
+proc ::tuitk::attach::Pick {name hint} {
+    if {$name ne ""} {return $name}
+    set names [tuitk::attach list]
+    if {[llength $names] == 0} {
+        return -code error "no program of yours accepts attach ($hint)"
+    }
+    if {[llength $names] > 1} {
+        return -code error "several programs accept attach; give one of the names:\n  [join $names "\n  "]"
+    }
+    return [lindex $names 0]
+}
+
+# 繋いで、パスワードが要れば送る。{ハンドル 言語 アプリの名前}を返す
+proc ::tuitk::attach::Open {name} {
+    lassign [tuitk::attach connect $name] h lang auth app
+    if {$auth eq "password"} {
+        set pw [EnvPassword]
+        if {$pw eq ""} {set pw [tuitk::attach secret "Password for $name: "]}
+        if {[catch {tuitk::attach login $h $pw} m]} {
+            tuitk::attach disconnect $h
+            return -code error $m
+        }
+    }
+    return [list $h $lang $app]
+}
+
+# 表示側(tuish --view)。アプリの画面をこの端末に出し、切り離すか、アプリが切るまで続ける。終了コードを返す
+proc ::tuitk::attach::View {name} {
+    set name [Pick $name "start one with TUITK_OPTS=display:NAME"]
+    lassign [Open $name] h
+    set code [catch {tuitk::attach view $h} r]
+    tuitk::attach disconnect $h
+    if {$code} {return -code error $r}
+    lassign $r how why
+    if {$how eq "detached"} {
+        puts stderr "\[detached from $name\]"
+        return 0
+    }
+    puts stderr "\[$name: $why\]"
+    return [expr {$why in {"the program exited" "another viewer took over"} ? 0 : 1}]
+}
+
 # つなぐ側。端末なら画面にコンソールを出して動かし続け、-1を返す。そうでなければ、標準入力のコマンドを
 # 順に送って結果を書き、終了コード(エラーがあれば1)を返す。
 proc ::tuitk::attach::Client {name} {
     variable handle
-    if {$name eq ""} {
-        set names [tuitk::attach list]
-        if {[llength $names] == 0} {
-            return -code error "no program of yours accepts attach (start one with --allow-attach)"
-        }
-        if {[llength $names] > 1} {
-            return -code error "several programs accept attach; give one of the names:\n  [join $names "\n  "]"
-        }
-        set name [lindex $names 0]
-    }
-    lassign [tuitk::attach connect $name] handle lang auth app
-    if {$auth eq "password"} {
-        set pw [EnvPassword]
-        if {$pw eq ""} {set pw [tuitk::attach secret "Password for $name: "]}
-        tuitk::attach login $handle $pw
-    }
+    set name [Pick $name "start one with --allow-attach"]
+    lassign [Open $name] handle lang app
     if {![tuitk::attach terminal]} {
         return [Batch $lang]
     }

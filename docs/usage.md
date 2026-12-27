@@ -69,7 +69,8 @@ if any command failed. Without a name, `--attach` picks the only program you can
 name, `--allow-attach` uses the application name and the process id (`app.tcl-12345`). `TUITK_OPTS=attach` or
 `TUITK_OPTS=attach:name` does the same as `--allow-attach`.
 
-While a client is attached, `attached` is shown at the bottom right of the screen. One client can attach at a time.
+While a client is attached, `attached` is shown at the bottom right of the screen. One client can attach at a time
+(besides a viewer, see below).
 Commands run between the program's own events, like the console's. In the client, `exit`, `quit` and `detach`
 detach and leave the program running, even when called from inside a procedure or a `catch`; `exit 3` makes the
 client exit with status 3. Closing the console also detaches. To end the program itself, use `destroy .`.
@@ -89,6 +90,50 @@ belongs to the same user. The password is also needed, and is never given on the
 The client reads the password from `TUITK_ATTACH_PASSWORD` or `TUITK_ATTACH_PASSWORD_FILE`, or asks for it in the
 terminal. After a wrong password the program waits a second before answering. After five wrong passwords in a row,
 it refuses every client for a minute.
+
+## Showing the screen in another terminal
+
+A program started with `TUITK_OPTS=display:name` does not use the terminal it was started from, and needs none: it
+can run as a service. Its screen is shown in a terminal that connects with `--view name`. You can close that
+terminal or lose the connection, and connect again later; the program keeps running meanwhile.
+
+```sh
+TUITK_OPTS=display:panel,attach-auth:none build/make/tuish app.tcl &   # the program, with no terminal
+build/make/tuish --view panel                                          # in a terminal: shows its screen
+python3 -m tuitkinter --view panel                                     # the same, with Python
+```
+
+Ctrl-] detaches the viewer and leaves the program running. Choose another key with `detach-key` in `TUITK_OPTS`
+(`detach-key:ctrl-g`), or `detach-key:off` to detach only by closing the terminal. Other keys, the mouse and
+pasting go to the program. Closing the window or `destroy .` ends the program, as usual, and the viewer with it.
+
+The program is laid out at the size of the viewer's terminal, and follows it when it is resized. Before the first
+viewer, it uses `size` in `TUITK_OPTS` (default 80x24); after a viewer detaches, it keeps the last size. One viewer
+can connect at a time: a new viewer takes over, and the previous one exits. Without a name, `--view` picks the only
+program you can attach to, or lists them. Without a name (`display` or `display:on`), the program uses the
+application name and the process id, as `--allow-attach` does.
+
+The program listens as for [attaching](#attaching-from-another-terminal), with the same rules: only the same user
+on the same machine can connect, with the password chosen by `attach-auth`. With `attach-auth:generate`, the
+password is written to standard error instead, since nobody sees the screen before a viewer connects. With
+`TUITK_OPTS=display:name,attach`, the program also accepts `--attach name` under the same name, while a viewer is
+connected. In a script, `-display name` among its arguments does the same as `display:name` (X11 values such as
+`:0` are ignored), and so does `tkinter.Tk(screenName="name")` in Python.
+
+**Over SSH and in containers.** Log in with SSH and run the viewer there: SSH passes on the size of your terminal,
+and its changes. For a program in a container (podman, docker), run the viewer inside the container:
+`podman exec -it app tuish --view panel`. The viewer ignores the `display` and `attach` options it inherits from
+the container. On Linux, the program listens on an abstract Unix socket, which is reachable only in the network
+namespace of the container: viewers on the host or in other containers cannot connect.
+
+Limitations:
+
+- **Windows.** `--view` is not available yet.
+- **Serial consoles.** A serial line does not tell the size of the terminal at the other end. Set it with
+  `stty rows 40 cols 120` before running the viewer, or with `TUITK_OPTS=size:120x40` for the viewer (used when the
+  terminal reports no size). Changes of size are not followed.
+- **The viewer's terminal.** Photo images are drawn with characters, not with sixel, and ambiguous-width characters
+  are taken as one column unless `ambiguous` is set for the program.
 
 ## Terminals
 
@@ -296,6 +341,8 @@ changes those that take effect while the program runs (`wheel` and `title`); the
 | `cell-pixels` | `WxH` | Size of a cell in pixels, when the terminal does not tell it |
 | `attach` | `on`, a name | Let you attach from another terminal, like `--allow-attach` |
 | `attach-auth` | `generate` `none` | How to choose the attach password (see [Attaching](#attaching-from-another-terminal)) |
+| `display` | `on`, a name | Show the screen in another terminal, connected with `--view` (see [Showing the screen](#showing-the-screen-in-another-terminal)) |
+| `detach-key` | `ctrl-` and a key, `off` | The viewer's key to detach (default `ctrl-]`) |
 | `console` | `new` | Windows: open a separate console window when not started from a console |
 | `backend` | `web` | Show the screen in a browser (prototype) |
 | `web` | `host:port` | Address the browser backend listens on (default `127.0.0.1:8080`) |
@@ -312,5 +359,6 @@ Up to tuitk 0.3, each option was an environment variable of its own (`TUITK_ROOT
 longer read: when one is set, tuitk shows a warning with the option to use instead.
 
 As in Tk, the arguments of a script are also searched for Tk's own options, which are removed from `argv`: `-name`
-sets the application name and `-geometry` the size of the main window (and the variable `geometry`). `-display`,
-`-sync`, `-use`, `-visual` and `-colormap` are accepted and ignored. Arguments after `--` are left alone.
+sets the application name, `-geometry` the size of the main window (and the variable `geometry`), and `-display name`
+shows the screen in another terminal, as `display:name` does (X11 values such as `:0` are ignored). `-sync`, `-use`,
+`-visual` and `-colormap` are accepted and ignored. Arguments after `--` are left alone.
