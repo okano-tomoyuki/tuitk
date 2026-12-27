@@ -6,7 +6,7 @@
 
 ```sh
 make python
-PYTHONPATH=build/python python3 -m tuitkinter --pixels 8x16 designer example/signup.tkui.json
+PYTHONPATH=build/python python3 -m tuitkinter --pixels 8x16 designer example/designer/signup.tkui.json
 ```
 
 `tuitkinter`のwheelを入れていれば、`PYTHONPATH`は要りません。横幅110桁以上の端末が目安です。

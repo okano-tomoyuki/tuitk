@@ -18,7 +18,7 @@ Enter
 Sleep 1s
 Show
 
-Type "python3 -m tuitkinter --pixels 9x18 --allow-attach=demo example/customers.py"
+Type "python3 -m tuitkinter --pixels 9x18 --allow-attach=demo example/py/customers.py"
 Sleep 300ms
 Enter
 Sleep 2s

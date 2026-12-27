@@ -7,6 +7,17 @@ The library (`TUITK_VERSION` in `include/tuitk.h`) and the Python package `tuitk
 
 ## [Unreleased]
 
+### Added
+
+- `pip install tuitkinter` installs the `tuish` command, which runs Tcl/Tk scripts with the Tcl of Python's tkinter.
+  It takes the same options as the `tuish` built from source
+- `python3 -m tuitkinter --demo`, a tour of the widgets
+- Python versions of the widget tour, the window and taskbar example and the canvas example, in `example/py`
+
+### Changed
+
+- The examples are in `example/tcl` (Tcl/Tk), `example/py` (Python), `example/c` (C) and `example/designer`
+
 ## [0.4.0] - 2026-12-27
 
 ### Added

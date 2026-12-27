@@ -939,6 +939,110 @@ class Display(unittest.TestCase):
         self.assertEqual((rc, err.strip()), (1, "tuitkinter: --view needs a terminal"))
 
 
+EXAMPLES = os.path.join(os.path.dirname(HERE), "example", "py")
+
+
+class Examples(unittest.TestCase):
+    """example/pyの見本と--demoが、端末(headless)で起動すること。mainloopの代わりに画面の1行目を出して終える"""
+
+    SHOT = """
+        import runpy, sys, tkinter
+        def shot(self, n=0):
+            self.update()
+            print([l for l in self.tk.call("tuitk::screen") if l.strip()][0].strip())
+            self.destroy()
+        tkinter.Misc.mainloop = shot
+        if sys.argv[1] == "--demo":
+            runpy.run_module("tuitkinter._demo", run_name="__main__")
+        else:
+            runpy.run_path(sys.argv[1], run_name="__main__")
+        """
+
+    def check(self, target, title, *options):
+        rc, out, err = run(self.SHOT, target, module=list(options) or True, opts="root:normal")
+        self.assertEqual(rc, 0, err)
+        self.assertIn(title, out, err)
+
+    def test_widgets(self):
+        self.check(os.path.join(EXAMPLES, "widgets.py"), "tuitk widgets")
+
+    def test_demo(self):
+        self.check("--demo", "tuitk widgets")
+
+    def test_windows(self):
+        self.check(os.path.join(EXAMPLES, "windows.py"), "Window 1")
+
+    def test_canvas(self):
+        self.check(os.path.join(EXAMPLES, "canvas.py"), "canvas")
+
+    def test_customers(self):
+        # 900x560ピクセルは80x24より大きいので、題名は画面の外に出る
+        self.check(os.path.join(EXAMPLES, "customers.py"), "Alice", "--pixels", "8x16")
+
+
+class Tuish(unittest.TestCase):
+    """pipで入るtuish(tuitkinter._tuish)。Tcl/Tkのスクリプトを、app/tuish.cと同じ使い方で動かす"""
+
+    def tuish(self, script, *args, opts=OPTS):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "app.tcl")
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(textwrap.dedent(script))
+            e = dict(os.environ, PYTHONPATH=PACKAGE, TUITK_OPTS=opts)
+            p = subprocess.run([sys.executable, "-m", "tuitkinter._tuish", *args, path], env=e, capture_output=True,
+                               encoding="utf-8", timeout=60, stdin=subprocess.DEVNULL)
+            return p.returncode, p.stdout.replace("\r\n", "\n"), p.stderr.replace("\r\n", "\n")
+
+    def test_script(self):
+        """引数とexitの終了コード。スクリプトはUTF-8として読む"""
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "app.tcl")
+            with open(path, "w", encoding="utf-8") as f:
+                # 標準出力はOSの文字コードで書かれる(Windowsではcp932など)ので、UTF-8にしてから書く
+                f.write('label .l -text 東京; pack .l; update; fconfigure stdout -encoding utf-8\n'
+                        'puts "[file tail $argv0] $argc $argv $tcl_interactive [string trim [lindex [tuitk::screen] 0]]"\n'
+                        'exit 3\n')
+            e = dict(os.environ, PYTHONPATH=PACKAGE, TUITK_OPTS=OPTS, PYTHONIOENCODING="utf-8")
+            p = subprocess.run([sys.executable, "-m", "tuitkinter._tuish", path, "a", "b c"], env=e,
+                               capture_output=True, timeout=60, stdin=subprocess.DEVNULL)
+        self.assertEqual((p.returncode, p.stdout.decode("utf-8").rstrip()), (3, "app.tcl 2 a {b c} 0 東京"),
+                         p.stderr)
+
+    def test_closed(self):
+        """最初の窓が無くなると終わる"""
+        self.assertEqual(self.tuish("after 100 {destroy .}")[:2], (0, ""))
+
+    def test_error(self):
+        rc, out, err = self.tuish("error boom")
+        self.assertEqual(rc, 1)
+        self.assertRegex(err, r"^boom\n    while executing\n\"error boom\"")
+
+    def test_options(self):
+        rc, out, err = self.tuish("", "--help")
+        self.assertEqual(rc, 0)
+        self.assertTrue(out.startswith("usage: tuish ?option ...? ?script.tcl ?arg ...??"), out)
+        rc, out, err = self.tuish("", "--bad")
+        self.assertEqual(rc, 2)
+        self.assertTrue(err.startswith("tuish: unknown option --bad\nusage: tuish"), err)
+        rc, out, err = self.tuish("", "--opts", "colors:9")
+        self.assertEqual(rc, 2)
+        self.assertTrue(err.startswith("tuish: --opts: "), err)
+
+    def test_console(self):
+        """--consoleで、F12がTclのコンソールを開く"""
+        rc, out, err = self.tuish("""
+            update
+            tuitk::inject key F12
+            foreach ch [split {expr {6 * 7}} ""] {tuitk::inject key $ch}
+            tuitk::inject key Return
+            update
+            puts [string trim [.tuitk_console.t get 1.0 end]]
+            exit
+            """, "--console")
+        self.assertEqual(rc, 0, err)
+        self.assertIn("42", out)
+
+
 class Widgets(unittest.TestCase):
     def test_tk_widgets(self):
         names = ("Frame LabelFrame Label Button Checkbutton Radiobutton Entry Spinbox Listbox Scrollbar Scale "

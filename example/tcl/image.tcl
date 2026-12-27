@@ -1,5 +1,5 @@
 # Shows an image (PNG, GIF, PPM). + and - change the size.
-# Usage: tuish example/image.tcl ?file?     Without a file, shows a picture drawn on the spot
+# Usage: tuish example/tcl/image.tcl ?file?     Without a file, shows a picture drawn on the spot
 package require Tk
 
 wm title . "tuitk image"

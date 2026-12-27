@@ -49,6 +49,7 @@ opens a console inside the program with F12. See [Attaching from another termina
 pip install tuitkinter
 python3 -m tuitkinter app.py                  # app.py is not modified
 python3 -m tuitkinter --pixels 8x16 app.py    # for programs that give sizes in pixels
+python3 -m tuitkinter --demo                  # a tour of the widgets
 ```
 
 ![An unmodified tkinter program in the terminal](docs/images/python.gif)
@@ -59,7 +60,13 @@ See [Using tuitk from Python](docs/python.md) for details.
 
 ### Tcl/Tk (tuish)
 
-Build from source. You need a C compiler, make, pkg-config and the Tcl development files (Tcl 8.6, or Tcl 9).
+`pip install tuitkinter` also installs `tuish`, which runs Tcl/Tk scripts with the Tcl of Python's tkinter:
+
+```sh
+tuish example/tcl/widgets.tcl
+```
+
+To use your own Tcl, or from C, build from source. You need a C compiler, make, pkg-config and the Tcl development files (Tcl 8.6, or Tcl 9).
 
 ```sh
 sudo apt install build-essential pkg-config tcl-dev    # Debian/Ubuntu
@@ -68,7 +75,7 @@ sudo apt install build-essential pkg-config tcl-dev    # Debian/Ubuntu
 git clone https://github.com/okano-tomoyuki/tuitk.git
 cd tuitk
 make
-build/make/tuish example/widgets.tcl
+build/make/tuish example/tcl/widgets.tcl
 ```
 
 A first script:
@@ -100,6 +107,8 @@ through `include/tuitk_compat`. See [Using tuitk from C](docs/usage.md#using-tui
 | Windows and the taskbar | canvas |
 |---|---|
 | ![Windows and the taskbar](docs/images/windows.gif) | ![canvas](docs/images/canvas.gif) |
+
+The programs are in [example/py](example/py) (Python) and [example/tcl](example/tcl) (Tcl/Tk).
 
 ## What works
 

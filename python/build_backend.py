@@ -19,9 +19,11 @@ import zipfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PACKAGE = os.path.join(ROOT, "build", "python", "tuitkinter")
 LICENSES = ("LICENSE", "thirdparty/LICENSE-tk.txt")
-# sdistに入れるもの。拡張のビルドに要る物だけで、デザイナーやテストは入れない。
-SDIST_FILES = ("Makefile", "pyproject.toml", "README.md") + LICENSES
+# sdistに入れるもの。拡張のビルドに要る物と、--demoで動かす見本だけで、デザイナーやテストは入れない。
+SDIST_FILES = ("Makefile", "pyproject.toml", "README.md", "example/py/widgets.py") + LICENSES
 SDIST_DIRS = ("include", "src", "python")
+# pipが作るコマンド。tuishはTcl/Tkのスクリプトを動かす(app/tuish.cと同じ使い方)
+ENTRY_POINTS = "[console_scripts]\ntuish = tuitkinter._tuish:main\n"
 # wheelに入れるTclの拡張。Tcl 8.6用と、Tcl 9用(名前に9を付ける)。作ってあるものだけを入れる
 EXTENSIONS = ("libtuitk.so", "libtuitk9.so", "tuitk.dll", "tuitk9.dll")
 
@@ -129,6 +131,7 @@ def _write(directory, platform):
     files[info + "/METADATA"] = _metadata().encode()
     files[info + "/WHEEL"] = ("Wheel-Version: 1.0\nGenerator: tuitkinter\nRoot-Is-Purelib: false\n"
                               "Tag: py3-none-%s\n" % platform).encode()
+    files[info + "/entry_points.txt"] = ENTRY_POINTS.encode()
     for path in LICENSES:
         files[info + "/licenses/" + os.path.basename(path)] = _read(path).encode()
     record = "".join("%s,sha256=%s,%d\n" % (

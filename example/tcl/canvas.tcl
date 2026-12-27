@@ -1,5 +1,5 @@
 # canvas: a clock on the left and shapes you can move with the mouse on the right.
-# Run: build/make/tuish example/canvas.tcl   (Ctrl-q quits)
+# Run: build/make/tuish example/tcl/canvas.tcl   (Ctrl-q quits)
 #
 # Coordinates can be written in pixels. Inside a canvas, 8x16 pixels make one cell.
 

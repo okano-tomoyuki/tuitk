@@ -1,6 +1,6 @@
 # Window management. The first window (.) is an ordinary window too, so you can try maximizing,
 # minimizing and the taskbar.
-# Run: build/make/tuish example/windows.tcl   (Ctrl-q quits)
+# Run: build/make/tuish example/tcl/windows.tcl   (Ctrl-q quits)
 #
 # Things to try:
 #   - Drag the title bar to move a window; drag the right or bottom edge to resize it

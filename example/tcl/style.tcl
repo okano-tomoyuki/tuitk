@@ -1,4 +1,4 @@
-# style.tcl -- a dark color scheme made with ttk::style. build/make/tuish example/style.tcl
+# style.tcl -- a dark color scheme made with ttk::style. build/make/tuish example/tcl/style.tcl
 wm title . style
 set s ttk::style
 $s theme use clam

@@ -52,7 +52,15 @@ python3 -m tuitkinter app.py                    # app.pyは変更不要
 python3 -m tuitkinter --pixels 8x16 app.py      # 大きさをピクセルで指定しているプログラム
 python3 -m tuitkinter --root zoomed app.py      # 端末いっぱいに出す(normal、zoomed、fullscreen)
 python3 -m tuitkinter --opts x11 app.py         # tuitkの指定。TUITK_OPTSと同じ書き方(下を参照)
+python3 -m tuitkinter --demo                    # 部品めぐりの見本
 ```
+
+`--demo`は、パッケージに入っている[example/py/widgets.py](../../example/py/widgets.py)を動かします。
+[example/py](../../example/py)には、ほかに窓とタスクバー(`windows.py`)、canvas(`canvas.py`)、
+大きさをピクセルで決めている普通のtkinterのプログラム(`customers.py`)があります。
+
+パッケージを入れると`tuish`コマンドも入ります。`tkinter`のTclで、Tcl/Tkのスクリプトを動かします(`tuish app.tcl`)。
+指定はソースからビルドした`tuish`と同じです([スクリプトの実行](usage.md#スクリプトの実行))。
 
 `python3 -m tuitkinter`で実行すると、使っているライブラリの分も含めて、すべて端末に表示されます。
 画面を使っている間の`print`は、終了後に表示されます。
@@ -107,7 +115,7 @@ from tuitkinter import ttk, messagebox
 画面に収まりません。1文字を何ピクセルとみなすかを指定すると、元に近い配置になります。
 
 ```sh
-python3 -m tuitkinter --pixels 8x16 example/customers.py
+python3 -m tuitkinter --pixels 8x16 example/py/customers.py
 ```
 
 プログラムの中では、`Tk()`より前に`tk.pixelcell(8, 16)`を呼びます。

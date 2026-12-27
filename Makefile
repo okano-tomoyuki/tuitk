@@ -59,7 +59,7 @@ $(LIB): $(OBJ)
 $(TUISH): $(BUILD)/app/tuish.o $(LIB)
 	$(CC) $(LDFLAGS) -o $@ $^ $(TCL_LIBS) $(SYS_LIBS) -lm
 
-$(BUILD)/hello$(EXE): $(BUILD)/example/hello.o $(LIB)
+$(BUILD)/hello$(EXE): $(BUILD)/example/c/hello.o $(LIB)
 	$(CC) $(LDFLAGS) -o $@ $^ $(TCL_LIBS) $(SYS_LIBS) -lm
 
 $(BUILD)/%.o: %.c
@@ -115,8 +115,10 @@ TCL9_SRC     = $(TCL9_DIR)/tcl$(TCL9_VERSION)
 TCL9_CFLAGS  = -I$(TCL9_SRC)/generic -I$(TCL9_SRC)/$(TCL9_PLATFORM)
 TCL9_STUB    = $(TCL9_DIR)/libtclstub.a
 
+# 見本の部品めぐり(example/py/widgets.py)は、python -m tuitkinter --demo で動かせるようにパッケージに入れる
 python: $(EXT)
 	cp python/tuitkinter/*.py $(PY_OUT)/
+	cp example/py/widgets.py $(PY_OUT)/_demo.py
 
 # pkg-configのTclが9なら、pythonで作るものがTcl 9用なので、それを使う
 ifeq ($(TCL_MAJOR),9)
@@ -124,6 +126,7 @@ python-tcl9: python
 else
 python-tcl9: $(EXT9)
 	cp python/tuitkinter/*.py $(PY_OUT)/
+	cp example/py/widgets.py $(PY_OUT)/_demo.py
 
 $(TCL9_SRC)/generic/tcl.h:
 	$(PYTHON) tools/fetch_tcl9.py $(TCL9_VERSION) $(TCL9_SHA256) $(TCL9_DIR)
@@ -180,6 +183,6 @@ format-version:
 clean:
 	rm -rf $(BUILD) build/python build/tcl9 dist
 
--include $(OBJ:.o=.d) $(BUILD)/app/tuish.d $(BUILD)/example/hello.d
+-include $(OBJ:.o=.d) $(BUILD)/app/tuish.d $(BUILD)/example/c/hello.d
 
 .PHONY: all test clean python python-tcl9 python-test wheel sdist demo-gifs format format-check format-version snapshot-update snapshot-html
