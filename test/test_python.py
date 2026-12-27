@@ -862,7 +862,10 @@ class Display(unittest.TestCase):
         try:
             entry = self.expect("entry")                          # 制御文字を入れない)
         except AssertionError:
-            self.fail("no input reached the program; the viewer printed %r" % self.read(m2, b"never", 2))
+            import termios
+            a = termios.tcgetattr(m2)
+            self.fail("no input reached the program (icanon %s, icrnl %s); the viewer printed %r"
+                      % (bool(a[3] & termios.ICANON), bool(a[0] & termios.ICRNL), self.read(m2, b"never", 2)))
         self.assertEqual(entry, "entry okxy")
         os.write(m2, b"\033[103;5u")                             # Kittyの方式で届いたCtrl-gでも離れる
         out = self.read(m2, b"]\r")
