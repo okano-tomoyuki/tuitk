@@ -109,6 +109,40 @@ class Loading(unittest.TestCase):
         rc, out, err = run(app, module=["--opts", "bogus"])
         self.assertEqual((rc, err), (2, 'tuitkinter: --opts: unknown option "bogus"\n'))
 
+    def test_tkapp_mainloop(self):
+        """turtleのように、インタプリタのmainloopを直接呼んでも、quitかdestroyまで待つ"""
+        rc, out, err = run("""
+            import time, turtle, tkinter as tk
+            r = turtle.getcanvas().winfo_toplevel()
+            for loop in (r.tk.mainloop, turtle.mainloop):
+                r.after(200, r.quit)
+                t = time.monotonic(); loop(); print(time.monotonic() - t > 0.15)
+            v = tk.StringVar(r, "a"); same = tk.StringVar(r, name=str(v))
+            print(v == same, same.get(), type(r.tk).__name__)
+            r.after(50, r.destroy)
+            r.tk.mainloop()
+            print("end")
+            """, module=True)
+        self.assertEqual((rc, out), (0, "True\nTrue\nTrue a _Tkapp\nend\n"), err)
+
+    def test_reimport_submodule(self):
+        """IDLEのようにsys.modulesから消したtkinterのサブモジュールを、読み込み直せる"""
+        rc, out, err = run("""
+            import sys, tkinter, tkinter.font, tkinter.messagebox
+            font, messagebox = tkinter.font, tkinter.messagebox
+            for name in ("font", "messagebox"):
+                delattr(tkinter, name)
+                del sys.modules["tkinter." + name]
+            import tkinter.font
+            from tkinter import messagebox as again
+            print(tkinter.font is font, again is messagebox, sys.modules["tkinter.font"] is font, font.__name__)
+            try:
+                import tkinter.nothing
+            except ModuleNotFoundError:
+                print("missing")
+            """, module=True)
+        self.assertEqual((rc, out), (0, "True True True tuitkinter.font\nmissing\n"), err)
+
     def test_star_import(self):
         rc, out, err = run("from tuitkinter import *\nprint(Tk().winfo_class(), END)")
         self.assertEqual((rc, out), (0, "Tk end\n"), err)
@@ -388,6 +422,20 @@ class Testing(unittest.TestCase):
             """, "raised True\n'nothing' is not on the screen:\n'nothing' did not appear within 0.05s:\n"
                  "ValueError\nValueError\n('-', 'Control') ('-', '')\n"
                  "tuitk is already showing a screen: destroy the other Tk windows first\nnot raised\n")
+
+    def test_no_default_root(self):
+        """IDLEのようにNoDefaultRoot()を呼ぶプログラムでも、最初のTk()を使い、閉じる"""
+        self.check("""
+            from tuitkinter import testing
+            for i in range(2):
+                with testing.Screen(20, 4) as s:
+                    import tkinter as tk
+                    tk.NoDefaultRoot()
+                    r = tk.Tk(); tk.Button(r, text="Go", command=lambda: print("go")).pack()
+                    s.click("Go")
+                    print(s.root is r)
+                print(r.tk.call("info", "commands", ".") == "")
+            """, "go\nTrue\nTrue\n" * 2)
 
     def test_under_module_runner(self):
         """python -m tuitkinter で動かしているときは、差し替えたままにする"""

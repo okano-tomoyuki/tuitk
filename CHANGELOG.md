@@ -39,6 +39,11 @@ The library (`TUITK_VERSION` in `include/tuitk.h`) and the Python package `tuitk
 - `wm frame` returns the window's id, as Tk does for a window without a frame, instead of an empty string
 - The `msgcat` package is loaded at startup, as Tk does, so ttkbootstrap and other libraries that call
   `::msgcat::mcmset` start
+- `turtle.mainloop()` and `turtle.done()`, and other calls of the interpreter's own `mainloop()` (`root.tk.mainloop()`),
+  returned at once, so turtle programs ended as soon as they had drawn
+- IDLE did not start on `python3 -m tuitkinter`: importing a `tkinter` submodule again after removing it from
+  `sys.modules`, as IDLE does, failed
+- `tuitkinter.testing.Screen` now works with programs that call `tkinter.NoDefaultRoot()`
 
 ## [0.3.0] - 2026-12-26
 

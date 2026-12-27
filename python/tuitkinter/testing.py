@@ -49,6 +49,7 @@ class Screen:
         self._started = False
         self._errors = []
         self._saved_modules = None
+        self._tk = None         # 最初のTk()のインタプリタ。NoDefaultRoot()のときに窓を探すのに使う
 
     # ------------------------------------------------------------ 始めと終わり
 
@@ -78,6 +79,7 @@ class Screen:
 
             module.Tk.report_callback_exception = report_callback_exception
         _loader.root_state = "fullscreen" if self._fullscreen else "normal"
+        self._tk = None
         _loader.load_hooks.append(self._on_load)
         if self._replace and sys.modules.get("tkinter") is not module:
             names = ["tkinter"] + ["tkinter." + name for name in _loader.SUBMODULES]
@@ -92,7 +94,7 @@ class Screen:
         self._started = False
         module = sys.modules[_loader.PACKAGE]
         try:
-            root = module._default_root
+            root = self._first_root()
             if root is not None:
                 try:
                     # 残っているafterは、窓を閉じた後に動いて、消えたコマンドを呼んでしまうので取り消す
@@ -121,6 +123,8 @@ class Screen:
             self._check()
 
     def _on_load(self, tk):
+        if self._tk is None or not _loader._has_window(self._tk):
+            self._tk = tk
         if not self._taskbar:
             tk.call("tuitk::taskbar", "off")
         tk.call("tuitk::inject", "resize", *self.size)
@@ -132,9 +136,16 @@ class Screen:
         """テストしている最初の窓(tkinter.Tk)。"""
         if not self._started:
             raise RuntimeError("the screen is not started")
-        root = sys.modules[_loader.PACKAGE]._default_root
+        root = self._first_root()
         if root is None:
             raise RuntimeError("no Tk window yet: create tkinter.Tk() first")
+        return root
+
+    def _first_root(self):
+        # ふつうはtkinterの既定の窓。tkinter.NoDefaultRoot()で無くしたプログラムでは、最初に作ったTk()
+        root = getattr(sys.modules[_loader.PACKAGE], "_default_root", None)
+        if root is None and self._tk is not None:
+            root = _loader.owner(self._tk)
         return root
 
     def _call(self, *args):
