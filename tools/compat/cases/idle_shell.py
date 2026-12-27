@@ -25,8 +25,6 @@ def build():
         root = started.args[0]
     else:
         raise AssertionError("IDLE ended without starting its main loop")
-    tk._support_default_root = True     # IDLEは既定の窓を無くすが、tuitkinter.testingには要る
-    tk._default_root = root
     root.shell = pyshell.flist.pyshell
     assert root.shell, "the shell did not open"
     return root
