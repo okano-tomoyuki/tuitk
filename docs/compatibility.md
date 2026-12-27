@@ -47,7 +47,7 @@ PyPI there, so nothing is installed on your machine:
 tools/compat_docker.sh                          # Debian 12; the screens and logs go to compat-out/
 COMPAT_IMAGE=fedora:latest tools/compat_docker.sh
 TUITK_OPTS=x11 tools/compat_docker.sh customtkinter_demo    # tuitk's options are passed to the container
-make sdist && COMPAT_TUITKINTER=dist/tuitkinter-0.4.0.tar.gz tools/compat_docker.sh   # a local sdist instead of PyPI
+make sdist && COMPAT_TUITKINTER=dist/tuitkinter-0.4.1.tar.gz tools/compat_docker.sh   # a local sdist instead of PyPI
 DOCKER=podman tools/compat_docker.sh
 python3 -m tuitkinter --pixels 8x16 tools/compat/cases/customtkinter_demo.py   # look at one yourself
 ```
