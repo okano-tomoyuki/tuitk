@@ -22,7 +22,8 @@ The library (`TUITK_VERSION` in `include/tuitk.h`) and the Python package `tuitk
 - Showing the screen in another terminal: a program started with `TUITK_OPTS=display:name` needs no terminal
   (it can run as a service), and shows its screen in a terminal that connects with `tuish --view name` or
   `python3 -m tuitkinter --view name`, for example over SSH or with `podman exec`. Ctrl-] (the `detach-key` option)
-  detaches and leaves the program running. Not available on Windows yet
+  detaches and leaves the program running. When another terminal is viewing, `--view` asks before taking over.
+  Not available on Windows yet
 - Tk's own options in a script's arguments: `-name`, `-geometry` and `-display` (the same as `display:name`;
   X11 values such as `:0` are ignored) take effect, and `-sync`, `-use`, `-visual` and `-colormap` are accepted and
   ignored. As in Tk, they are removed from `argv`. `tkinter.Tk(screenName="name")` is the same as `-display`

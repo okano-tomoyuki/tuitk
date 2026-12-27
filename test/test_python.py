@@ -836,16 +836,30 @@ class Display(unittest.TestCase):
         self.assertEqual(self.app.wait(10), 0)
 
     def test_take_over_and_detach_key(self):
+        # 後から繋いだ表示側は、尋ねてから引き継ぐ
         first, m1 = self.view()
         self.assertEqual(self.expect("size"), "size 60x12")
         self.read(m1, b"\033[?1049h")
-        second, m2 = self.view(50, 15, opts="detach-key:ctrl-g")  # 後から繋いだ表示側が引き継ぐ
+        # ほかの端末で見ていれば尋ねる。nなら何もせずに終わり、前の表示側はそのまま使える
+        third, m3 = self.view(45, 14)
+        out = self.read(m3, b"[Y/n] ")
+        self.assertRegex(out.decode(), r"%s is being viewed in another terminal \(last input \d+ seconds? ago\)\.\r*\n"
+                                       r"Take over\? \[Y/n\] $" % self.name)
+        os.write(m3, b"n\r")
+        self.read(m3, b"never")
+        self.assertEqual(third.wait(10), 0)
+        os.close(m3)
+        os.write(m1, b"ok\r")
+        self.assertEqual(self.expect("entry"), "entry ok")
+        second, m2 = self.view(50, 15, opts="detach-key:ctrl-g")  # Enterだけで引き継ぐ
+        self.read(m2, b"[Y/n] ")
+        os.write(m2, b"\r")
         self.assertEqual(self.expect("size"), "size 50x15")
         out = self.read(m1, b"over]")
         self.assertEqual((first.wait(10), b"another viewer took over" in out), (0, True), out)
         self.read(m2, b"\033[?1049h")
         os.write(m2, b"x\035y\r")                               # 切り離しのキーでなければ、そのまま届く(Entryは
-        self.assertEqual(self.expect("entry"), "entry xy")        # 制御文字を入れない)
+        self.assertEqual(self.expect("entry"), "entry okxy")      # 制御文字を入れない)
         os.write(m2, b"\033[103;5u")                             # Kittyの方式で届いたCtrl-gでも離れる
         out = self.read(m2, b"]\r")
         self.assertEqual(second.wait(10), 0, out)

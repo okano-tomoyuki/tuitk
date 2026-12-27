@@ -10,6 +10,7 @@
  *   tuitk::attach connect 名前  {ハンドル 言語 認証の方式 アプリの名前}
  *   tuitk::attach login ハンドル パスワード
  *   tuitk::attach send ハンドル ソース    {ok|error 出力 続きが要るか}
+ *   tuitk::attach view ハンドル ?-takeover?   表示側になる(端末を使う)。ほかの表示側がいれば{viewing 秒数}を返す
  *   tuitk::attach disconnect ハンドル
  *   tuitk::attach secret 案内   端末から表示せずに読む(パスワード)
  *   tuitk::attach terminal      標準入力と標準出力が端末なら1
@@ -50,6 +51,7 @@ typedef struct Client {
     int authed;
     int closing;                   /* 断る返事を送るのを待っている */
     int role;                      /* 最初の要求(EVALかVIEW)で決まる */
+    Tcl_Time lastInput;            /* 表示側: 最後に入力が届いた(繋いだ)時刻 */
 } Client;
 
 static struct {
@@ -365,10 +367,13 @@ static void ViewerSend(const char *data, size_t n)
     }
 }
 
-/* VIEW 幅 高さ 色数 UTF-8か。後から繋いだ表示側が、前の表示側から引き継ぐ */
+/*
+ * VIEW 幅 高さ 色数 UTF-8か 引き継ぐか。ほかの表示側が繋がっていて、引き継ぐ印が無ければ、VIEWING 最後の入力からの
+ * 秒数 を返して待つ(表示側が使う人に尋ね、印を付けて送り直す)。印があれば、前の表示側から引き継ぐ
+ */
 static void View(Client *cl, const char *data)
 {
-    int w = 0, h = 0, colors = 16, utf8 = 1;
+    int w = 0, h = 0, colors = 16, utf8 = 1, takeover = 0;
     if (!S.display) {
         SendText(cl->conn, "DENY",
                  "this program does not show its screen to viewers (start it with "
@@ -376,8 +381,17 @@ static void View(Client *cl, const char *data)
         DropClient(cl);
         return;
     }
-    if (sscanf(data, "%d %d %d %d", &w, &h, &colors, &utf8) < 2 || w < 1 || h < 1 || w > 10000 || h > 10000) {
+    if (sscanf(data, "%d %d %d %d %d", &w, &h, &colors, &utf8, &takeover) < 2 || w < 1 || h < 1 || w > 10000 ||
+        h > 10000) {
         DropClient(cl);
+        return;
+    }
+    if (S.viewer && !takeover) {
+        Tcl_Time now;
+        char idle[32];
+        Tcl_GetTime(&now);
+        snprintf(idle, sizeof idle, "%ld", (long)(now.sec - S.viewer->lastInput.sec));
+        SendText(cl->conn, "VIEWING", idle);
         return;
     }
     if (S.viewer) {
@@ -386,6 +400,7 @@ static void View(Client *cl, const char *data)
     }
     cl->role = ROLE_VIEW;
     S.viewer = cl;
+    Tcl_GetTime(&cl->lastInput);
     if (!SendFrame(cl->conn, "OK", NULL, 0)) {
         DropClient(cl);
         return;
@@ -426,6 +441,7 @@ static void Handle(Client *cl, const char *type, const char *data, size_t n)
     } else if (strcmp(type, "VIEW") == 0 && cl->authed && cl->role != ROLE_VIEW) {
         View(cl, data);
     } else if (strcmp(type, "IN") == 0 && cl->role == ROLE_VIEW) {
+        Tcl_GetTime(&cl->lastInput);
         TuiDisplay_Input(data, n);
     } else if (strcmp(type, "SIZE") == 0 && cl->role == ROLE_VIEW) {
         int w, h;
@@ -846,9 +862,10 @@ static int Request(Tcl_Interp *interp, Tcl_Obj *handle, const char *type, Tcl_Ob
 #define VIEW_SIZE_WAIT 100   /* 端末の大きさを確かめ直す間隔(ミリ秒) */
 
 #ifdef _WIN32
-static int ViewRemote(Tcl_Interp *interp, Remote *r)
+static int ViewRemote(Tcl_Interp *interp, Remote *r, int takeover)
 {
     (void)r;
+    (void)takeover;
     Tcl_SetObjResult(interp, Tcl_NewStringObj("--view is not available on Windows yet", -1));
     return TCL_ERROR;
 }
@@ -887,7 +904,7 @@ static int Drain(unsigned key)
     return detach;
 }
 
-static int ViewRemote(Tcl_Interp *interp, Remote *r)
+static int ViewRemote(Tcl_Interp *interp, Remote *r, int takeover)
 {
     unsigned key;
     int w, h, sentW, sentH, detached = 0;
@@ -912,13 +929,21 @@ static int ViewRemote(Tcl_Interp *interp, Remote *r)
             h = 24;
         }
     }
-    snprintf(buf, sizeof buf, "%d %d %d %d", w, h, TuiVtOut_Colors(getenv("TERM")), TuiPlatform_IsUtf8());
+    snprintf(buf, sizeof buf, "%d %d %d %d %d", w, h, TuiVtOut_Colors(getenv("TERM")), TuiPlatform_IsUtf8(), takeover);
     if (!SendText(r->conn, "VIEW", buf)) {
         Tcl_SetObjResult(interp, Tcl_NewStringObj("the program closed the connection", -1));
         return TCL_ERROR;
     }
     if (ReadFrame(interp, r, type, &body) != TCL_OK) {
         return TCL_ERROR;
+    }
+    if (strcmp(type, "VIEWING") == 0) {
+        /* ほかの表示側が繋がっている。尋ねてから、-takeoverを付けて呼び直してもらう */
+        Tcl_Obj *res = Tcl_NewListObj(0, NULL);
+        Tcl_ListObjAppendElement(NULL, res, Tcl_NewStringObj("viewing", -1));
+        Tcl_ListObjAppendElement(NULL, res, body);
+        Tcl_SetObjResult(interp, res);
+        return TCL_OK;
     }
     if (strcmp(type, "OK") != 0) {
         Tcl_SetObjResult(interp, strcmp(type, "DENY") == 0 || strcmp(type, "BUSY") == 0
@@ -1025,7 +1050,7 @@ int TuiAttach_Cmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *const ob
 
     enum { LISTEN, STOP, STATUS, LIST, CONNECT, LOGIN, SEND, VIEW, DISCONNECT, SECRET, TERMINAL };
 
-    static const int argc[] = {-1, 2, 2, 2, 3, 4, 4, 3, 3, 3, 2};
+    static const int argc[] = {-1, 2, 2, 2, 3, 4, 4, -1, 3, 3, 2};
     static const char *const usage[] = {NULL,     "",       "",       "", "name", "handle password", "handle source",
                                         "handle", "handle", "prompt", ""};
     App *app = (App *)cd;
@@ -1074,8 +1099,13 @@ int TuiAttach_Cmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *const ob
     case SEND:
         return Request(interp, objv[2], "EVAL", objv[3], "RESULT");
     case VIEW: {
-        Remote *r = GetRemote(interp, objv[2]);
-        return r ? ViewRemote(interp, r) : TCL_ERROR;
+        Remote *r;
+        if ((objc != 3 && objc != 4) || (objc == 4 && strcmp(Tcl_GetString(objv[3]), "-takeover") != 0)) {
+            Tcl_WrongNumArgs(interp, 2, objv, "handle ?-takeover?");
+            return TCL_ERROR;
+        }
+        r = GetRemote(interp, objv[2]);
+        return r ? ViewRemote(interp, r, objc == 4) : TCL_ERROR;
     }
     case DISCONNECT:
         if (!GetRemote(interp, objv[2])) {

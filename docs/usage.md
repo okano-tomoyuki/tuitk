@@ -109,7 +109,9 @@ pasting go to the program. Closing the window or `destroy .` ends the program, a
 
 The program is laid out at the size of the viewer's terminal, and follows it when it is resized. Before the first
 viewer, it uses `size` in `TUITK_OPTS` (default 80x24); after a viewer detaches, it keeps the last size. One viewer
-can connect at a time: a new viewer takes over, and the previous one exits. Without a name, `--view` picks the only
+can connect at a time. When another terminal is already viewing the program, `--view` says when its last input
+was and asks whether to take over: Enter takes over (the previous viewer exits), and `n` leaves it as it is. A
+viewer left over from a lost SSH connection is taken over with a single Enter. Without a name, `--view` picks the only
 program you can attach to, or lists them. Without a name (`display` or `display:on`), the program uses the
 application name and the process id, as `--allow-attach` does.
 

@@ -2832,11 +2832,31 @@ proc ::tuitk::attach::Open {name} {
     return [list $h $lang $app]
 }
 
+# 秒数を「3 hours ago」のように書く
+proc ::tuitk::attach::Ago {seconds} {
+    foreach {unit size} {day 86400 hour 3600 minute 60 second 1} {
+        if {$seconds >= $size || $unit eq "second"} {
+            set n [expr {max(0, $seconds / $size)}]
+            return "$n $unit[expr {$n == 1 ? "" : "s"}] ago"
+        }
+    }
+}
+
 # 表示側(tuish --view)。アプリの画面をこの端末に出し、切り離すか、アプリが切るまで続ける。終了コードを返す
 proc ::tuitk::attach::View {name} {
     set name [Pick $name "start one with TUITK_OPTS=display:NAME"]
     lassign [Open $name] h
     set code [catch {tuitk::attach view $h} r]
+    if {!$code && [lindex $r 0] eq "viewing"} {
+        # ほかの端末で見ている。最後の入力からの時間を見せて尋ねる(切れた接続の残りなら、Enterだけで引き継げる)
+        puts -nonewline stderr "$name is being viewed in another terminal (last input [Ago [lindex $r 1]]).\nTake over? \[Y/n\] "
+        flush stderr
+        if {[gets stdin answer] < 0 || [string match -nocase n* [string trim $answer]]} {
+            tuitk::attach disconnect $h
+            return 0
+        }
+        set code [catch {tuitk::attach view $h -takeover} r]
+    }
     tuitk::attach disconnect $h
     if {$code} {return -code error $r}
     lassign $r how why
