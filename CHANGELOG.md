@@ -7,6 +7,8 @@ The library (`TUITK_VERSION` in `include/tuitk.h`) and the Python package `tuitk
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-27
+
 ### Added
 
 - Pillow's `ImageTk` and matplotlib's `TkAgg` backend work with tuitkinter. tuitkinter replaces the
@@ -23,8 +25,7 @@ The library (`TUITK_VERSION` in `include/tuitk.h`) and the Python package `tuitk
   (it can run as a service), and shows its screen in a terminal that connects with `tuish --view name` or
   `python3 -m tuitkinter --view name`, for example over SSH or with `podman exec`. Ctrl-] (the `detach-key` option)
   detaches and leaves the program running. When another terminal is viewing, `--view` asks before taking over.
-  While no viewer is connected, the program does not draw its screen
-  Not available on Windows yet
+  While no viewer is connected, the program does not draw its screen. Not available on Windows yet
 - Tk's own options in a script's arguments: `-name`, `-geometry` and `-display` (the same as `display:name`;
   X11 values such as `:0` are ignored) take effect, and `-sync`, `-use`, `-visual` and `-colormap` are accepted and
   ignored. As in Tk, they are removed from `argv`. `tkinter.Tk(screenName="name")` is the same as `-display`
@@ -112,7 +113,8 @@ First release.
   Distributed on PyPI as wheels for Linux (x86_64, ARM64) and Windows (x64), and as an sdist for other environments
 - A backend that shows the screen in a browser (`TUITK_BACKEND=web`, prototype)
 
-[Unreleased]: https://github.com/okano-tomoyuki/tuitk/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/okano-tomoyuki/tuitk/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/okano-tomoyuki/tuitk/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/okano-tomoyuki/tuitk/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/okano-tomoyuki/tuitk/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/okano-tomoyuki/tuitk/releases/tag/v0.1.0

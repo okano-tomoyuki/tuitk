@@ -7,7 +7,7 @@ hand in containers, not in CI, so they hold for the versions listed here.
 
 ## Results
 
-Checked on 2026-12-27 with the development version of tuitkinter after 0.3.0 (to be released as the next version),
+Checked on 2026-12-27 with the development version of tuitkinter that became 0.4.0,
 on Debian 12 (Python 3.11, Tcl/Tk 8.6) and on Fedora 45 (Python 3.15, Tcl/Tk 9.0), both x86_64. The results were the
 same on both.
 
@@ -47,7 +47,7 @@ PyPI there, so nothing is installed on your machine:
 tools/compat_docker.sh                          # Debian 12; the screens and logs go to compat-out/
 COMPAT_IMAGE=fedora:latest tools/compat_docker.sh
 TUITK_OPTS=x11 tools/compat_docker.sh customtkinter_demo    # tuitk's options are passed to the container
-make sdist && COMPAT_TUITKINTER=dist/tuitkinter-0.3.0.tar.gz tools/compat_docker.sh   # a local sdist instead of PyPI
+make sdist && COMPAT_TUITKINTER=dist/tuitkinter-0.4.0.tar.gz tools/compat_docker.sh   # a local sdist instead of PyPI
 DOCKER=podman tools/compat_docker.sh
 python3 -m tuitkinter --pixels 8x16 tools/compat/cases/customtkinter_demo.py   # look at one yourself
 ```

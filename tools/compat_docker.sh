@@ -8,7 +8,7 @@
 #   tools/compat_docker.sh --platform linux/arm/v7      # qemu-user-staticで
 #   DOCKER=podman tools/compat_docker.sh
 #   TUITK_OPTS=x11 tools/compat_docker.sh customtkinter_demo   # tuitkの指定はコンテナに渡す
-#   make sdist && COMPAT_TUITKINTER=dist/tuitkinter-0.3.0.tar.gz tools/compat_docker.sh
+#   make sdist && COMPAT_TUITKINTER=dist/tuitkinter-0.4.0.tar.gz tools/compat_docker.sh
 #                                                       # PyPIでなく、手元で作ったsdistを入れる(コンテナの中でビルドする)
 set -e
 DOCKER=${DOCKER:-docker}
