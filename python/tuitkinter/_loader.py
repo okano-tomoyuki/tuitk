@@ -5,6 +5,7 @@
 import atexit
 import builtins
 import ctypes
+import functools
 import importlib
 import importlib.abc
 import importlib.machinery
@@ -12,6 +13,7 @@ import importlib.util
 import os
 import sys
 import types
+import weakref
 
 from ._output import Held
 
@@ -59,10 +61,41 @@ def set_options(text):
 
 def _create(screenName=None, baseName="", className="Tk", interactive=False, wantobjects=True,
             wantTk=True, sync=False, use=None):
-    tk = _tkinter.create(None, baseName, className, interactive, wantobjects, False, False, None)
+    tk = _Tkapp(_tkinter.create(None, baseName, className, interactive, wantobjects, False, False, None))
     if wantTk:
         _load_tk(tk)
     return tk
+
+
+class _Tkapp:
+    """_tkinterのtkappを包み、mainloopだけを差し替える。
+
+    tkappのmainloopは、本物のTkの窓が無いとすぐに終わる。tkinterのmainloopは差し替えてあるが、turtleのように
+    tk.mainloop()を直接呼ぶプログラムもある。tkappの型は継承もメソッドの差し替えもできないので包む。ほかのメソッドは
+    束縛済みのものをインスタンスに持たせるので、tk.callなどを呼ぶ手間は変わらない。
+    """
+
+    def __init__(self, tkapp):
+        for name in dir(tkapp):
+            if not name.startswith("__") and name != "mainloop":
+                setattr(self, name, getattr(tkapp, name))
+        self._tkapp = tkapp
+        self._owner = None      # このインタプリタを持つTk(弱い参照)。tuitkinter.testingが窓を探すのに使う
+
+    def mainloop(self, threshold=0):
+        _mainloop(self)
+
+    def __getattr__(self, name):
+        return getattr(self._tkapp, name)
+
+    def __repr__(self):
+        return repr(self._tkapp)
+
+
+def owner(tk):
+    """Tclのインタプリタ(tk)を持つTkを返す。無ければNone。"""
+    ref = getattr(tk, "_owner", None)
+    return ref() if ref is not None else None
 
 
 _cell = (1, 1)
@@ -151,7 +184,7 @@ def _mainloop(tk):
         return
     _loops += 1
     try:
-        tk.mainloop(-1)
+        getattr(tk, "_tkapp", tk).mainloop(-1)      # 窓の数を見ずに、quitされるまで回る
     finally:
         _loops -= 1
         # 入れ子のときは、窓が無くなったことを外側にも伝える。
@@ -189,11 +222,31 @@ class _Loader(importlib.abc.Loader):
         return self._spec.loader.get_source(self._spec.name)
 
 
+class _Alias(importlib.abc.Loader):
+    """tkinter.ttk などとして、端末版のモジュール(tuitkinter.ttk など)をそのまま返す。"""
+
+    def __init__(self, name):
+        self._name = name
+
+    def create_module(self, spec):
+        return importlib.import_module(self._name)
+
+    def exec_module(self, module):
+        pass
+
+
 class _Finder(importlib.abc.MetaPathFinder):
-    """tuitkinter.ttk などを、tkinterのttk.pyなどから作る。"""
+    """tuitkinter.ttk などを、tkinterのttk.pyなどから作る。
+
+    tkinterを差し替えているときは、tkinter.ttk なども探す。IDLEのように sys.modules から消して読み込み直す
+    プログラムがある(sys.modules["tkinter"]は端末版なので、ふつうの探し方では見つからない)。
+    """
 
     def find_spec(self, fullname, path=None, target=None):
         parent, _, name = fullname.rpartition(".")
+        if (parent == "tkinter" and name in SUBMODULES and PACKAGE in sys.modules
+                and sys.modules.get("tkinter") is sys.modules[PACKAGE]):
+            return importlib.util.spec_from_loader(fullname, _Alias(PACKAGE + "." + name))
         if parent != PACKAGE or name not in SUBMODULES:
             return None
         spec = importlib.machinery.PathFinder.find_spec("tkinter." + name, _original.submodule_search_locations)
@@ -224,6 +277,14 @@ def fill(namespace):
             _load_tk(self.tk)
             self._loadtk()
 
+    original_init = Tk.__init__
+
+    @functools.wraps(original_init)
+    def tk_init(self, *args, **kwargs):
+        original_init(self, *args, **kwargs)
+        if isinstance(self.tk, _Tkapp):
+            self.tk._owner = weakref.ref(self)
+
     original_report = Tk.report_callback_exception
 
     def report_callback_exception(self, exc, val, tb):
@@ -240,6 +301,7 @@ def fill(namespace):
     namespace["pixelcell"] = pixelcell
     namespace["mainloop"] = mainloop
     namespace["Misc"].mainloop = misc_mainloop
+    Tk.__init__ = tk_init
     Tk.loadtk = loadtk
     Tk.report_callback_exception = report_callback_exception
     _install_output()
