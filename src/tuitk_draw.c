@@ -236,6 +236,11 @@ int TuiScreen_Started(void)
     return started;
 }
 
+int TuiScreen_Visible(void)
+{
+    return started && (backend != &tuiDisplayBackend || TuiDisplay_Attached());
+}
+
 void TuiScreen_Stop(void)
 {
     if (!started) {

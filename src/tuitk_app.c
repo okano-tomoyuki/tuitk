@@ -219,7 +219,8 @@ static void UpdateIdle(ClientData cd)
     if (app->root) {
         TuiScroll_Flush(app);
     }
-    if (app->root && app->drawDirty) {
+    /* 表示側が繋がっていない(display)間は、画面を組み立てない。描き直しの印は残し、繋がったときに全体を描く */
+    if (app->root && app->drawDirty && TuiScreen_Visible()) {
         app->drawDirty = 0;
         TuiScreen_Size(&sw, &sh);
         TuiScreen_Begin();

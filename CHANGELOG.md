@@ -23,6 +23,7 @@ The library (`TUITK_VERSION` in `include/tuitk.h`) and the Python package `tuitk
   (it can run as a service), and shows its screen in a terminal that connects with `tuish --view name` or
   `python3 -m tuitkinter --view name`, for example over SSH or with `podman exec`. Ctrl-] (the `detach-key` option)
   detaches and leaves the program running. When another terminal is viewing, `--view` asks before taking over.
+  While no viewer is connected, the program does not draw its screen
   Not available on Windows yet
 - Tk's own options in a script's arguments: `-name`, `-geometry` and `-display` (the same as `display:name`;
   X11 values such as `:0` are ignored) take effect, and `-sync`, `-use`, `-visual` and `-colormap` are accepted and

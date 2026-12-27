@@ -107,7 +107,10 @@ Ctrl-] detaches the viewer and leaves the program running. Choose another key wi
 (`detach-key:ctrl-g`), or `detach-key:off` to detach only by closing the terminal. Other keys, the mouse and
 pasting go to the program. Closing the window or `destroy .` ends the program, as usual, and the viewer with it.
 
-The program is laid out at the size of the viewer's terminal, and follows it when it is resized. Before the first
+While no viewer is connected, the program keeps running and laying out its windows, but does not draw its screen,
+so that it uses less CPU when nobody is looking (`tuitk::screen` shows what was drawn last). When a viewer
+connects, the whole screen is drawn. The program is laid out at the size of the viewer's terminal, and follows it
+when it is resized. Before the first
 viewer, it uses `size` in `TUITK_OPTS` (default 80x24); after a viewer detaches, it keeps the last size. One viewer
 can connect at a time. When another terminal is already viewing the program, `--view` says when its last input
 was and asks whether to take over: Enter takes over (the previous viewer exits), and `n` leaves it as it is. A

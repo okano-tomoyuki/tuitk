@@ -58,6 +58,7 @@ typedef struct Draw {
 
 int TuiScreen_Ensure(Tcl_Interp *interp, void (*ready)(void));     /* 起動済みなら何もしない */
 int TuiScreen_Started(void);
+int TuiScreen_Visible(void);   /* 画面を誰かが見ている(displayで表示側が繋がっていなければ偽) */
 int TuiScreen_Headless(void);                                       /* headlessで起動している */
 void TuiScreen_Stop(void);
 void TuiScreen_Size(int *w, int *h);
