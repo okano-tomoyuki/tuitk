@@ -28,7 +28,9 @@ If pkg-config knows Tcl under a different name, specify it, as in `make TCL_PC=t
   library. The wheels hold both extensions.
 - `make CC=clang BUILD=build/make-clang test` builds and runs them with clang. CI does this too, and builds with CMake,
   both with `-Werror`.
-- `make python-test` tests the Python package and the designer.
+- `make python-test` tests the Python package and the designer. The tests with Pillow's `ImageTk` and matplotlib
+  are skipped when those are not installed; set `TUITKINTER_TEST_REQUIRE="PIL.ImageTk matplotlib"` to make them
+  fail instead, as CI does.
 - `test/compare` compares layouts with real Tk.
 
 `make test` also compares whole screens of representative layouts with saved copies (`test/snapshots`). After an

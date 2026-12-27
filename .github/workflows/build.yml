@@ -22,7 +22,8 @@ jobs:
       - name: 依存を入れる
         run: |
           sudo apt-get update -q
-          sudo apt-get install -y -q build-essential pkg-config tcl-dev python3-tk clang cmake
+          sudo apt-get install -y -q build-essential pkg-config tcl-dev python3-tk clang cmake \
+            python3-venv python3-pil.imagetk python3-matplotlib
 
       - name: Tclのテスト
         run: .github/run-and-annotate.sh "Tclのテスト" make test
@@ -40,8 +41,21 @@ jobs:
           .github/run-and-annotate.sh "CMakeでのビルド" sh -c 'cmake -S . -B build/cmake -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_FLAGS=-Werror && cmake --build build/cmake -j4'
           .github/run-and-annotate.sh "CMakeでのテスト" ctest --test-dir build/cmake -j4 --output-on-failure
 
+      # PillowのImageTkとmatplotlibのテストは、aptの版(組み込み機器でよく使われる古い版)で動かす
       - name: Pythonのテスト
+        env:
+          TUITKINTER_TEST_REQUIRE: PIL.ImageTk matplotlib
         run: .github/run-and-annotate.sh "Pythonのテスト" make python-test PYTHON=/usr/bin/python3
+
+      # 最新のPillowとmatplotlibでも動かす。tuitkinterはこれらの内部の関数を差し替えるので、変わったら気づけるように
+      - name: Pythonのテスト(最新のPillowとmatplotlib)
+        env:
+          TUITKINTER_TEST_REQUIRE: PIL.ImageTk matplotlib
+        run: |
+          python3 -m venv --system-site-packages "$RUNNER_TEMP/latest"
+          "$RUNNER_TEMP/latest/bin/pip" install -q --upgrade pillow matplotlib
+          "$RUNNER_TEMP/latest/bin/python" -c "import PIL, matplotlib; print('Pillow', PIL.__version__, 'matplotlib', matplotlib.__version__)"
+          .github/run-and-annotate.sh "Pythonのテスト(最新のPillowとmatplotlib)" "$RUNNER_TEMP/latest/bin/python" test/test_python.py
 
       - name: Cのソースの書式
         run: .github/run-and-annotate.sh "Cのソースの書式" make format-check CLANG_FORMAT="pipx run clang-format==23.1.8"

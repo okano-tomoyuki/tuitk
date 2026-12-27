@@ -27,9 +27,16 @@ def run(code, *args, module=False, **env):
         return p.returncode, p.stdout.replace("\r\n", "\n"), p.stderr.replace("\r\n", "\n")
 
 
+# 必ず試すモジュール(空白区切り)。CIでは、入れ損ねたときにテストが黙って飛ばされないように指定する
+REQUIRED = os.environ.get("TUITKINTER_TEST_REQUIRE", "").split()
+
+
 def have(name):
     """このPythonに、そのモジュールが入っているか(Pillowやmatplotlibのテストのため)。"""
-    return subprocess.run([sys.executable, "-c", "import " + name], capture_output=True).returncode == 0
+    found = subprocess.run([sys.executable, "-c", "import " + name], capture_output=True).returncode == 0
+    if not found and name in REQUIRED:
+        raise RuntimeError("%s is not installed, but TUITKINTER_TEST_REQUIRE needs it" % name)
+    return found
 
 
 class Loading(unittest.TestCase):
