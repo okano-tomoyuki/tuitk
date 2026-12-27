@@ -28,7 +28,9 @@ pkg-configでのTclの名前が違う環境では、`make TCL_PC=tcl86`のよう
   両方の拡張が入ります。
 - `make CC=clang BUILD=build/make-clang test`は、clangでビルドして実行します。CIでは、これとCMakeでのビルドを、
   どちらも`-Werror`付きで行います。
-- `make python-test`は、Pythonのパッケージとデザイナーをテストします。
+- `make python-test`は、Pythonのパッケージとデザイナーをテストします。Pillowの`ImageTk`とmatplotlibを使うテストは、
+  それらが入っていなければ飛ばします。CIと同じく、飛ばさずに失敗させるには
+  `TUITKINTER_TEST_REQUIRE="PIL.ImageTk matplotlib"`を指定します。
 - `test/compare`で、本物のTkと配置を比べます。
 
 `make test`は、代表的な画面を丸ごと保存したもの(`test/snapshots`)とも比べます。見た目を意図して変えたときは、

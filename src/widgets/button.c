@@ -11,6 +11,7 @@ enum { KIND_LABEL, KIND_BUTTON, KIND_CHECK, KIND_RADIO, KIND_MENU, KIND_MESSAGE 
 typedef struct Button {
     const char *text, *textvar, *command, *variable, *value, *onvalue, *offvalue, *padding;
     const char *image, *selectimage, *compound;
+    const char *widthOpt, *heightOpt; /* 従来版の-width/-height。画像の有無で単位が変わるので、Configuredで読む */
     int width, height, padx, pady, bd, relief, anchor, justify, wrap, underline, attr, aspect;
     int fg, bg, activeFg, activeBg, disabledFg;
     VarLink textLink, varLink;
@@ -33,7 +34,7 @@ typedef struct Button {
         {"-fg", "-foreground", "", "", OPT_SYNONYM, -1},                                                               \
         {"-font", "font", "Font", "TkDefaultFont", OPT_FONT, OFF(attr)},                                               \
         {"-foreground", "foreground", "Foreground", "default", OPT_COLOR, OFF(fg)},                                    \
-        {"-height", "height", "Height", "0", OPT_INT, OFF(height)},                                                    \
+        {"-height", "height", "Height", "0", OPT_STRING, OFF(heightOpt)},                                              \
         {"-highlightbackground", "highlightBackground", "HighlightBackground", "default", OPT_COLOR, -1},              \
         {"-highlightcolor", "highlightColor", "HighlightColor", "default", OPT_COLOR, -1},                             \
         {"-highlightthickness", "highlightThickness", "HighlightThickness", "0", OPT_PIXELS, -1},                      \
@@ -46,7 +47,7 @@ typedef struct Button {
         {"-text", "text", "Text", "", OPT_STRING, OFF(text)},                                                          \
         {"-textvariable", "textVariable", "Variable", "", OPT_STRING, OFF(textvar)},                                   \
         {"-underline", "underline", "Underline", "-1", OPT_INT, OFF(underline)},                                       \
-        {"-width", "width", "Width", "0", OPT_INT, OFF(width)},                                                        \
+        {"-width", "width", "Width", "0", OPT_STRING, OFF(widthOpt)},                                                  \
     {                                                                                                                  \
         "-wraplength", "wrapLength", "WrapLength", "0", OPT_PIXELS, OFF(wrap)                                          \
     }
@@ -229,10 +230,31 @@ static void UpdateSelected(Win *w, const char *value)
     TuiApp_Redraw(w->app);
 }
 
+/* Tkと同じく、画像があれば画面上の長さ(単位を付けられる)、無ければ文字数の整数として読む。 */
+static int GetSize(Tcl_Interp *interp, Button *b, const char *value, TuiAxis axis, const char *name, int *out)
+{
+    Tcl_Obj *o = Tcl_NewStringObj(value, -1);
+    int code;
+    Tcl_IncrRefCount(o);
+    code = !*value     ? (*out = 0, TCL_OK)
+           : *b->image ? TuiGet_ScreenPixels(interp, o, axis, out)
+                       : Tcl_GetIntFromObj(interp, o, out);
+    Tcl_DecrRefCount(o);
+    if (code != TCL_OK) {
+        Tcl_AppendObjToErrorInfo(interp, Tcl_ObjPrintf("\n    (processing %s option)", name));
+    }
+    return code;
+}
+
 static int Configured(Tcl_Interp *interp, Win *w)
 {
     Button *b = (Button *)w->rec;
     const char *v;
+
+    if (b->widthOpt && (GetSize(interp, b, b->widthOpt, PX_W, "-width", &b->width) != TCL_OK ||
+                        GetSize(interp, b, b->heightOpt, PX_H, "-height", &b->height) != TCL_OK)) {
+        return TCL_ERROR;
+    }
 
     if (w->wc->kind == KIND_MESSAGE) {   /* 負の余白は「既定」 */
         if (b->padx < 0) {

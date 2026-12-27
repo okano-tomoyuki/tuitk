@@ -181,6 +181,15 @@ button .b -image save
 
 形式は、`image create photo`がPNG、GIF、PPM/PGM、`image create bitmap`がXBMです。
 
+`put`と`data`には、tuitk独自の`rgba`形式も使えます。1画素4バイト(赤、緑、青、不透明度)の生の画素を上の行から
+並べたもので、幅は形式の中で指定します。PNGより速く、tuitkinterがPillowとmatplotlibの画像を渡すのにも使っています。
+
+```tcl
+image create photo dot
+dot put [binary format c* {-1 0 0 -1  0 0 -1 -1}] -format {rgba -width 2}   ;# 赤と青の2画素
+dot data -format rgba                                                        ;# 同じ8バイト
+```
+
 ### sixelに対応する端末では細かく描く
 
 sixelで画素を描ける端末(Windows Terminal 1.22以降、`terminal.integrated.enableImages`を有効にしたVS Codeの端末、

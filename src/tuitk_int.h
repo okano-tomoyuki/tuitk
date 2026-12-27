@@ -199,6 +199,7 @@ typedef enum {
 } TuiAxis;
 
 int TuiGet_Pixels(Tcl_Interp *interp, Tcl_Obj *obj, TuiAxis axis, int *out);
+int TuiGet_ScreenPixels(Tcl_Interp *interp, Tcl_Obj *obj, TuiAxis axis, int *out);   /* セルにしない */
 int TuiGet_Coord(Tcl_Interp *interp, Tcl_Obj *obj, int vertical, int *out);     /* マウスなどの位置。含まれるセル */
 int TuiCell_At(int pixels, int vertical);
 int TuiCell_Size(double pixels, TuiAxis axis);

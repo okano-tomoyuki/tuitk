@@ -7,6 +7,23 @@ The library (`TUITK_VERSION` in `include/tuitk.h`) and the Python package `tuitk
 
 ## [Unreleased]
 
+### Added
+
+- Pillow's `ImageTk` and matplotlib's `TkAgg` backend work with tuitkinter. tuitkinter replaces the
+  functions that pass pixels to Tk when these modules are imported, for terminal windows only. Under
+  `python3 -m tuitkinter`, matplotlib uses `TkAgg` unless a backend is set, and tuitkinter warns when a figure is
+  shown without `--pixels`
+- An `rgba` format for photo images: `put` takes raw pixels with `-format {rgba -width N}`, and `data -format rgba`
+  returns them
+
+### Fixed
+
+- A classic `button`, `label` and the like with an image accept `-width` and `-height` with units (`18p`), as in Tk.
+  Without an image they stay whole numbers of characters
+- `wm frame` returns the window's id, as Tk does for a window without a frame, instead of an empty string
+- The `msgcat` package is loaded at startup, as Tk does, so ttkbootstrap and other libraries that call
+  `::msgcat::mcmset` start
+
 ## [0.3.0] - 2026-12-26
 
 ### Added

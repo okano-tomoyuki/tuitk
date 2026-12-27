@@ -270,6 +270,8 @@ static int WmProtocol(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv[
     return TCL_OK;
 }
 
+static unsigned WinId(const Win *w);
+
 int TuiWm_Cmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *const objv[])
 {
     static const char *const subs[] = {"aspect",       "attributes", "client",    "colormapwindows", "command",
@@ -332,6 +334,9 @@ int TuiWm_Cmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *const objv[]
     }
     t = w->top;
     switch (k) {
+    case FRAME: /* 外枠の窓は無いので、Tkと同じく窓自身のidを返す */
+        Tcl_SetObjResult(interp, Tcl_ObjPrintf("0x%x", WinId(w)));
+        return TCL_OK;
     case TITLE:
         if (objc == 3) {
             SetStr(interp, t->title ? t->title : w->name);

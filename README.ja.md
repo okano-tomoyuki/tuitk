@@ -105,14 +105,15 @@ pack .l .e .b
 - 画像: `image create photo`(PNG、GIF、PPM/PGM)と`image create bitmap`(XBM)。sixelに対応する端末では画素のまま描く
 - フォント: `font`コマンドに対応。表示に出るのは太字・斜体・下線・取り消し線で、書体と大きさは変わらない
 - `ttk::style`: 色・文字飾り・余白などを反映(画像で描く部品は描かない)
-- 対応しない: canvasの`postscript`と`-stipple`、Pillowの`ImageTk`([代わりの書き方](docs/ja/python.md#pillowの画像))
+- Pythonから: Pillowの`ImageTk`とmatplotlib([Pillowとmatplotlib](docs/ja/python.md#pillowとmatplotlib))
+- 対応しない: canvasの`postscript`と`-stipple`
 
 tuitkは開発の初期の段階です。不具合の報告や感想をお待ちしています。
 
 ## 文書
 
 - [使い方](docs/ja/usage.md): 端末、キー、窓、画像、canvas、ブラウザでの表示、環境変数
-- [Pythonからの利用](docs/ja/python.md): 導入、実行、importの置き換え、Pillowの画像
+- [Pythonからの利用](docs/ja/python.md): 導入、実行、importの置き換え、Pillowとmatplotlib
 - [デザイナー](docs/ja/designer.md): 画面の編集とVimからの利用(開発中)
 - [開発](docs/ja/development.md): ビルド、テスト、整形
 - [変更履歴](CHANGELOG.md)(英語)

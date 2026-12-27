@@ -99,6 +99,21 @@ test image-3.2 {GIFの読み込み} -body {
     image create photo p -data R0lGODlhAgACAPAAAP8AAAAA/yH5BAEAAAAALAAAAAACAAIAAAICDA4AOw==
     list [image width p] [image height p]
 } -cleanup imageCleanup -result {2 2}
+test image-3.4 {tuitk独自のrgba形式: 1画素4バイトを幅と一緒に渡し、取り出す} -body {
+    image create photo p -width 3 -height 3
+    p put [binary format c* {-1 0 0 -1  0 -1 0 -1  0 0 -1 -1  0 0 0 0}] -format {rgba -width 2} -to 1 1
+    set d [p data -format rgba -from 1 1 3 2]
+    binary scan $d cu* bytes
+    list [p get 1 1] [p get 2 2] [p transparency get 2 2] [string length [p data -format rgba]] $bytes
+} -cleanup imageCleanup -result {{255 0 0} {0 0 0} 1 36 {255 0 0 255 0 255 0 255}}
+test image-3.5 {rgba形式の誤り} -body {
+    image create photo p
+    set d [binary format c* {1 2 3 4 5 6 7 8}]
+    list [err {p put $d -format rgba}] [err {p put $d -format {rgba -width 3}}] \
+        [err {p put $d -format {rgba -width x}}] [err {p put abc -format {rgba -width 1}}] [image width p]
+} -cleanup imageCleanup -result {{format "rgba" needs -width: -format {rgba -width pixels}}\
+ {rgba data is not a whole number of rows of the given -width} {expected integer but got "x"}\
+ {rgba data is not a whole number of rows of the given -width} 0}
 test image-3.3 {壊れたデータはエラーになり、画像は作られない} -body {
     image create photo p -width 20 -height 20
     set png [p data -format png]

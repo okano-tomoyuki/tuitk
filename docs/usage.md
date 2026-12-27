@@ -191,6 +191,16 @@ button .b -image save
 
 Supported formats: PNG, GIF and PPM/PGM for `image create photo`, XBM for `image create bitmap`.
 
+`put` and `data` also take tuitk's own `rgba` format: raw pixels of four bytes (red, green, blue and opacity), row
+after row, with the width given in the format. It is faster than PNG, and is how tuitkinter passes Pillow and
+matplotlib images.
+
+```tcl
+image create photo dot
+dot put [binary format c* {-1 0 0 -1  0 0 -1 -1}] -format {rgba -width 2}   ;# a red and a blue pixel
+dot data -format rgba                                                        ;# the same 8 bytes
+```
+
 ### Sharper images in terminals with sixel
 
 In terminals that can draw pixels with sixel (Windows Terminal 1.22 or later, the VS Code terminal with

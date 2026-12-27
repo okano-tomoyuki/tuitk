@@ -60,6 +60,10 @@ test wm-1.11 {クリックした窓が前面に出る} -body {
     click 15 5
     lappend r [wm stackorder .] [focus]
 } -cleanup cleanupWindows -result {{. .a .b} {. .b .a} .a}
+test wm-1.12 {wm frameは、外枠が無いので窓自身のid} -body {
+    toplevel .a
+    list [expr {[wm frame .a] eq [winfo id .a]}] [string match 0x* [wm frame .]] [catch {wm frame .nope} e] $e
+} -cleanup cleanupWindows -result {1 1 1 {bad window path name ".nope"}}
 
 test stack-1.1 {raiseとlower} -body {
     foreach w {a b} {place [label .$w -text $w] -x 0 -y 0}

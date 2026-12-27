@@ -7,6 +7,11 @@ namespace eval ::tk {
     array set Priv {}
 }
 
+# Tkは起動時にmsgcatを読み込む(tk.tcl)。それを前提に::msgcat::mcmsetなどを呼ぶライブラリ(ttkbootstrap)がある。
+if {![interp issafe]} {
+    catch {package require msgcat}
+}
+
 # ------------------------------------------------------------ フォーカス移動
 
 event add <<NextWindow>> <Tab>

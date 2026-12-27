@@ -1,5 +1,5 @@
 /*
- * tuitk_imgfile.c -- 画像ファイルの読み書き(PNG、GIF、PPM/PGM、XBM)
+ * tuitk_imgfile.c -- 画像ファイルの読み書き(PNG、GIF、PPM/PGM、XBM)と、tuitk独自の生のRGBA
  *
  * 入力は信用できない前提で、長さと大きさは必ず確かめてから使う。
  * 圧縮の展開には、Tclが公開しているzlibの関数を使う。
@@ -648,9 +648,24 @@ static Tcl_Obj *EncodePpm(const Pixels *px)
     return out;
 }
 
+/* ------------------------------------------------------------------ RGBA */
+
+/* 1画素4バイト(R, G, B, 不透明度)を、上の行から並べたもの。ヘッダーは無く、幅は-widthで受け取る。 */
+static int DecodeRgba(Tcl_Interp *interp, const Byte *s, int n, int width, Pixels *out)
+{
+    if (width < 1 || n % 4 != 0 || (n / 4) % width != 0) {
+        return Fail(interp, "rgba data is not a whole number of rows of the given -width");
+    }
+    if (NewPixels(interp, out, width, n / 4 / width) != TCL_OK) {
+        return TCL_ERROR;
+    }
+    memcpy(out->p, s, (size_t)n);
+    return TCL_OK;
+}
+
 /* ------------------------------------------------------------- 形式の判別 */
 
-enum { FMT_NONE, FMT_PNG, FMT_GIF, FMT_PPM };
+enum { FMT_NONE, FMT_PNG, FMT_GIF, FMT_PPM, FMT_RGBA };
 
 static int Detect(const Byte *s, int n)
 {
@@ -683,12 +698,15 @@ static int FormatId(const char *s)
     if (strcmp(name, "ppm") == 0 || strcmp(name, "pgm") == 0) {
         return FMT_PPM;
     }
+    if (strcmp(name, "rgba") == 0) {
+        return FMT_RGBA;
+    }
     return FMT_NONE;
 }
 
 int TuiImgFile_Decode(Tcl_Interp *interp, const unsigned char *s, int n, const char *format, Pixels *out)
 {
-    int want = FMT_NONE, got = Detect(s, n), index = 0, code = TCL_OK;
+    int want = FMT_NONE, got = Detect(s, n), index = 0, width = 0, code = TCL_OK;
     if (*format) {
         Tcl_Size argc;
         const char **argv;
@@ -700,11 +718,20 @@ int TuiImgFile_Decode(Tcl_Interp *interp, const unsigned char *s, int n, const c
             code = TCL_ERROR;
         } else if (want == FMT_GIF && argc == 3 && strcmp(argv[1], "-index") == 0) {
             code = Tcl_GetInt(interp, argv[2], &index);
+        } else if (want == FMT_RGBA) {
+            if (argc != 3 || strcmp(argv[1], "-width") != 0) {
+                code = Fail(interp, "format \"rgba\" needs -width: -format {rgba -width pixels}");
+            } else {
+                code = Tcl_GetInt(interp, argv[2], &width);
+            }
         }
         Tcl_Free((char *)argv);
         if (code != TCL_OK) {
             return TCL_ERROR;
         }
+    }
+    if (want == FMT_RGBA) {
+        return DecodeRgba(interp, s, n, width, out);
     }
     if (got == FMT_NONE || (want != FMT_NONE && want != got)) {
         return TCL_CONTINUE;
@@ -729,7 +756,10 @@ Tcl_Obj *TuiImgFile_Encode(Tcl_Interp *interp, const Pixels *px, const char *for
                                                argv[0]));
     }
     Tcl_Free((char *)argv);
-    return id == FMT_PNG ? EncodePng(interp, px) : id == FMT_PPM ? EncodePpm(px) : NULL;
+    return id == FMT_PNG    ? EncodePng(interp, px)
+           : id == FMT_PPM  ? EncodePpm(px)
+           : id == FMT_RGBA ? Tcl_NewByteArrayObj(px->p, px->w * px->h * 4)
+                            : NULL;
 }
 
 /* ------------------------------------------------------------------- XBM */
