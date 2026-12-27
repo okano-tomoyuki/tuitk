@@ -22,6 +22,9 @@ The library (`TUITK_VERSION` in `include/tuitk.h`) and the Python package `tuitk
 - Tk's own options in a script's arguments: `-name` and `-geometry` take effect, and `-display`, `-sync`, `-use`,
   `-visual` and `-colormap` are accepted and ignored. As in Tk, they are removed from `argv`
 - `Tuitk_SetOptions()` and `Tuitk_GetOption()` in the C API
+- `tools/compat`, which checks whether libraries built on tkinter (CustomTkinter, tksheet, ttkbootstrap, matplotlib,
+  turtle, IDLE and others) run on tuitkinter, and `tools/compat_docker.sh`, which runs it in a container. The
+  results are in [docs/compatibility.md](docs/compatibility.md)
 
 ### Changed
 

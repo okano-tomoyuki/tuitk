@@ -114,6 +114,7 @@ tuitkは開発の初期の段階です。不具合の報告や感想をお待ち
 
 - [使い方](docs/ja/usage.md): 端末、キー、窓、画像、canvas、ブラウザでの表示、環境変数
 - [Pythonからの利用](docs/ja/python.md): 導入、実行、importの置き換え、Pillowとmatplotlib
+- [tkinterを使うライブラリ](docs/ja/compatibility.md): CustomTkinter、tksheet、matplotlibなどを手で確かめた結果
 - [デザイナー](docs/ja/designer.md): 画面の編集とVimからの利用(開発中)
 - [開発](docs/ja/development.md): ビルド、テスト、整形
 - [変更履歴](CHANGELOG.md)(英語)
