@@ -11,13 +11,19 @@ set -eu
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 DOCKER=${DOCKER:-docker}
 IMAGE=${BENCH_IMAGE:-debian:bookworm}
-PLATFORM=
+# 指定がなければこの機械のアーキテクチャ。指定しないと、手元にある別のアーキテクチャのイメージがそのまま使われる
+case $(uname -m) in
+    x86_64) PLATFORM=linux/amd64 ;;
+    aarch64 | arm64) PLATFORM=linux/arm64 ;;
+    armv7l) PLATFORM=linux/arm/v7 ;;
+    *) PLATFORM= ;;
+esac
 if [ "${1:-}" = "--platform" ]; then
-    PLATFORM="--platform $2"
+    PLATFORM=$2
     shift 2
 fi
 # shellcheck disable=SC2086
-exec $DOCKER run --rm $PLATFORM -e LANG=C.UTF-8 -e DEBIAN_FRONTEND=noninteractive -v "$ROOT/tools:/bench:ro" "$IMAGE" \
+exec $DOCKER run --rm ${PLATFORM:+--platform $PLATFORM} -e LANG=C.UTF-8 -e DEBIAN_FRONTEND=noninteractive -v "$ROOT/tools:/bench:ro" "$IMAGE" \
     sh -c '
 set -e
 apt-get update -qq
