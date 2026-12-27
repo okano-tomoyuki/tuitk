@@ -864,8 +864,10 @@ class Display(unittest.TestCase):
         except AssertionError:
             import termios
             a = termios.tcgetattr(m2)
-            self.fail("no input reached the program (icanon %s, icrnl %s); the viewer printed %r"
-                      % (bool(a[3] & termios.ICANON), bool(a[0] & termios.ICRNL), self.read(m2, b"never", 2)))
+            shown = self.read(m2, b"never", 2)
+            self.app.kill()
+            self.fail("no input reached the program (icanon %s, icrnl %s); the program wrote %r; the viewer printed %r"
+                      % (bool(a[3] & termios.ICANON), bool(a[0] & termios.ICRNL), self.app.stderr.read(), shown[-300:]))
         self.assertEqual(entry, "entry okxy")
         os.write(m2, b"\033[103;5u")                             # Kittyの方式で届いたCtrl-gでも離れる
         out = self.read(m2, b"]\r")
