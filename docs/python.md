@@ -145,16 +145,30 @@ An exception raised in a callback (a `command`, a binding, `after`) is raised ag
 so the test fails where it should. Pass `raise_errors=False` to only print it, as tkinter does. Other options are
 `fullscreen=True` (the first window fills the screen, so positions match the window's contents) and `taskbar=False`.
 
-## Pillow images
+## Pillow and matplotlib
 
-Pillow's `ImageTk` is not supported. `python3 -m tuitkinter` reports an error with an explanation, but if you replaced
-the import, passing a terminal window as `master` crashes Python on Windows. To show JPEG and other images, convert
-them to PNG and pass them to the standard `PhotoImage`:
+Pillow's `ImageTk` and matplotlib's Tk backend (`TkAgg`) normally pass pixels to Tk by calling Tk's C
+functions, which a terminal window does not have. tuitkinter replaces those functions when the modules are imported,
+so both work unchanged. The replacements only act on terminal windows: in a program that also uses the real tkinter
+(after `import tuitkinter as tk`), its windows keep the original functions.
 
 ```python
-buf = io.BytesIO()
-im.save(buf, "PNG")                        # im: an image opened with Image.open(...)
-photo = tk.PhotoImage(data=buf.getvalue())
+from PIL import Image, ImageTk
+photo = ImageTk.PhotoImage(Image.open("photo.jpg"))   # JPEG and any other format Pillow reads
+tk.Label(root, image=photo).pack()
 ```
+
+A matplotlib program runs as it is. matplotlib sizes figures in pixels, so give `--pixels` (tuitkinter warns if you
+do not):
+
+```sh
+python3 -m tuitkinter --pixels 8x16 plot.py     # plt.show() opens the figure in the terminal
+```
+
+Under `python3 -m tuitkinter`, matplotlib uses `TkAgg` unless a backend is set (`MPLBACKEND`, `matplotlibrc` or
+`matplotlib.use()`). Without this, matplotlib would pick `Agg`, which shows nothing, because a terminal has no
+`DISPLAY`. After `import tuitkinter as tk`, put a `FigureCanvasTkAgg` in a terminal window, as in a tkinter program
+that embeds a figure. The toolbar works, but its icons are only a few cells wide; matplotlib's keys (`p` pan,
+`o` zoom, `h` home, `s` save) are easier to use.
 
 The environment variables in [Using tuitk](usage.md#environment-variables) work from Python too.

@@ -60,6 +60,14 @@ test pixelcell-2.7 {画像のあるbuttonの大きさはピクセル} -setup pix
     button .b -image img -width 80 -height 32; button .c -text x -width 8 -height 2
     list [expr {[winfo reqwidth .b] == [winfo reqwidth .c]}] [expr {[winfo reqheight .b] == [winfo reqheight .c]}]
 } -cleanup {cells; image delete img} -result {0 1}
+test pixelcell-2.8 {画像のあるbuttonの-widthには単位を付けられる。文字だけなら整数} -setup pixels -body {
+    image create photo img -width 16 -height 16
+    button .b -image img -width 18p -height 2u; button .c -image img -width 24 -height 32
+    button .d -text x
+    list [.b cget -width] [expr {[winfo reqwidth .b] == [winfo reqwidth .c]}] \
+        [expr {[winfo reqheight .b] == [winfo reqheight .c]}] \
+        [catch {.d configure -width 3p} e] $e [.d cget -width] [catch {button .e -text x -width 1c}]
+} -cleanup {cells; image delete img} -result {18p 1 1 1 {expected integer but got "3p"} 0 1}
 test pixelcell-2.6 {縦向きの長さ} -setup pixels -body {
     ttk::progressbar .p -length 160 -orient vertical
     scale .s -length 160 -orient vertical -showvalue 0 -bd 0

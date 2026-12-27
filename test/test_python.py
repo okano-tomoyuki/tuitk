@@ -27,6 +27,11 @@ def run(code, *args, module=False, **env):
         return p.returncode, p.stdout.replace("\r\n", "\n"), p.stderr.replace("\r\n", "\n")
 
 
+def have(name):
+    """このPythonに、そのモジュールが入っているか(Pillowやmatplotlibのテストのため)。"""
+    return subprocess.run([sys.executable, "-c", "import " + name], capture_output=True).returncode == 0
+
+
 class Loading(unittest.TestCase):
     def test_import(self):
         rc, out, err = run("""
@@ -88,22 +93,132 @@ class Loading(unittest.TestCase):
             """, "a", "b", module=True)
         self.assertEqual((rc, out), (0, "__main__ ['a', 'b'] tui\n"), err)
 
-    def test_imagetk_is_an_error(self):
-        # PillowのImageTkと同じ順で呼ぶ、代わりのPILを使う
-        rc, out, err = run("""
-            import os, sys, tkinter
+    # Pillowと同じ名前と呼び方の、小さな代わり。差し替えられなければ、本物と同じくtkinitまで進む
+    FAKE_PIL = """
+            import os, sys, textwrap
             d = os.path.join(sys.path[0], "PIL"); os.mkdir(d)
             open(os.path.join(d, "__init__.py"), "w").close()
+            with open(os.path.join(d, "Image.py"), "w") as f:
+                f.write(textwrap.dedent('''
+                    class Image:
+                        def __init__(self, mode, size, data):
+                            self.mode, self.size, self.data = mode, size, data
+                            self.width, self.height = size
+                        def convert(self, mode):
+                            n = len(self.mode)
+                            px = [self.data[i:i + n] for i in range(0, len(self.data), n)]
+                            return Image(mode, self.size, b"".join(p[:3] + b"\\\\xff" for p in px))
+                        def tobytes(self):
+                            return self.data
+                    def frombytes(mode, size, data):
+                        return Image(mode, size, data)
+                    '''))
             with open(os.path.join(d, "ImageTk.py"), "w") as f:
-                f.write("def attach(tk):\\n    from . import _imagingtk\\n    _imagingtk.tkinit(tk.interpaddr())\\n")
-            from PIL import ImageTk
+                f.write(textwrap.dedent('''
+                    import tkinter
+                    def _pyimagingtkcall(command, photo, ptr):
+                        from . import _imagingtk
+                        _imagingtk.tkinit(photo.tk.interpaddr())
+                    class PhotoImage:
+                        def __init__(self, image, **kw):
+                            self.__mode, self.__size = image.mode, image.size
+                            self.__photo = tkinter.PhotoImage(width=image.width, height=image.height, **kw)
+                            self.tk = self.__photo.tk
+                            self.paste(image)
+                        def __str__(self):
+                            return str(self.__photo)
+                        def width(self):
+                            return self.__size[0]
+                        def height(self):
+                            return self.__size[1]
+                        def paste(self, im):
+                            _pyimagingtkcall("PyImagingPhoto", self.__photo, None)
+                    def getimage(photo):
+                        _pyimagingtkcall("PyImagingPhotoGet", photo, None)
+                    '''))
+            """
+
+    def test_imagetk(self):
+        # 差し替えたpasteとgetimageは、生のRGBAでphotoとやり取りする
+        rc, out, err = run(self.FAKE_PIL + """
+            import tkinter
+            from PIL import Image, ImageTk
             r = tkinter.Tk()
+            p = ImageTk.PhotoImage(Image.Image("RGBA", (2, 1), bytes([255, 0, 0, 255, 0, 0, 255, 255])))
+            print(p.tk.call(str(p), "get", 1, 0), tkinter.Label(r, image=p).cget("image") == str(p))
+            back = ImageTk.getimage(p)
+            print(back.mode, back.size, list(back.tobytes()))
             try:
-                ImageTk.attach(r.tk)
+                ImageTk._pyimagingtkcall("PyImagingPhoto", p, None)
             except NotImplementedError as e:
-                print("PIL.ImageTk" in str(e), "PNG" in str(e))
+                print("Pillow" in str(e))
             """, module=True)
-        self.assertEqual((rc, out), (0, "True True\n"), err)
+        self.assertEqual((rc, out), (0, "(0, 0, 255) True\nRGBA (2, 1) [255, 0, 0, 255, 0, 0, 255, 255]\nTrue\n"), err)
+
+    def test_imagetk_with_real_tkinter(self):
+        # import tuitkinter で使うときは、本物のtkinterのインタプリタなら元の関数を呼ぶ
+        rc, out, err = run(self.FAKE_PIL + """
+            import tkinter, tuitkinter
+            from PIL import ImageTk
+            calls = []
+            sys.modules["PIL._imagingtk"] = type(sys)("PIL._imagingtk")
+            sys.modules["PIL._imagingtk"].tkinit = calls.append
+            class Photo:
+                tk = tkinter.Tcl().tk
+            ImageTk._pyimagingtkcall("PyImagingPhoto", Photo(), None)
+            print(len(calls), ImageTk.PhotoImage.paste.__module__)
+            """)
+        self.assertEqual((rc, out), (0, "1 tuitkinter._patches\n"), err)
+
+    @unittest.skipUnless(have("PIL.ImageTk"), "Pillow is not installed")
+    def test_pillow(self):
+        rc, out, err = run("""
+            import tkinter
+            from PIL import Image, ImageTk
+            r = tkinter.Tk()
+            colors = {"RGB": (10, 20, 30), "RGBA": (10, 20, 30, 40), "L": 99, "1": 1, "P": 1}
+            for mode, color in colors.items():
+                p = ImageTk.PhotoImage(Image.new(mode, (4, 3), color))
+                print(mode, p.width(), p.height(), r.tk.call(str(p), "get", 3, 2), ImageTk.getimage(p).getpixel((3, 2)))
+            b = ImageTk.BitmapImage(Image.new("1", (8, 8), 1), foreground="red")
+            print(r.tk.call("image", "type", str(b)))
+            """, module=True)
+        self.assertEqual((rc, out), (0, "RGB 4 3 (10, 20, 30) (10, 20, 30, 255)\n"
+                                        "RGBA 4 3 (10, 20, 30) (10, 20, 30, 40)\n"
+                                        "L 4 3 (99, 99, 99) (99, 99, 99, 255)\n"
+                                        "1 4 3 (255, 255, 255) (255, 255, 255, 255)\n"
+                                        "P 4 3 (0, 0, 0) (0, 0, 0, 255)\n"
+                                        "bitmap\n"), err)
+
+    @unittest.skipUnless(have("matplotlib") and have("PIL.ImageTk"), "matplotlib is not installed")
+    def test_matplotlib(self):
+        rc, out, err = run("""
+            import matplotlib.pyplot as plt
+            fig, ax = plt.subplots(figsize=(2, 1), dpi=50)
+            fig.patch.set_facecolor("red")
+            ax.set_facecolor("blue")
+            w = fig.canvas.get_tk_widget()
+            def check():
+                photo = str(fig.canvas._tkphoto)
+                center = (fig.canvas._tkphoto.width() // 2, fig.canvas._tkphoto.height() // 2)
+                print(type(fig.canvas).__name__, w.tk.call(photo, "get", 1, 1), w.tk.call(photo, "get", *center))
+                print(sorted(fig.canvas.manager.toolbar._buttons)[:3])
+                plt.close(fig)
+            w.after(200, check)
+            plt.show()
+            print("closed")
+            """, module=["--pixels", "8x16"], MPLBACKEND="")
+        self.assertEqual((rc, out), (0, "FigureCanvasTkAgg (255, 0, 0) (0, 0, 255)\n['Back', 'Forward', 'Home']\nclosed\n"),
+                         err)
+
+    @unittest.skipUnless(have("matplotlib") and have("PIL.ImageTk"), "matplotlib is not installed")
+    def test_matplotlib_without_pixels(self):
+        rc, out, err = run("""
+            import matplotlib.pyplot as plt
+            plt.close(plt.figure())
+            """, module=True, MPLBACKEND="")
+        self.assertEqual(rc, 0, err)
+        self.assertIn("--pixels 8x16", err)
 
     def test_unchanged_library(self):
         rc, out, err = run("""

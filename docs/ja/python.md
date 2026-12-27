@@ -142,16 +142,30 @@ def test_save():
 その場所で失敗します。tkinterと同じく表示するだけにするなら`raise_errors=False`を渡します。ほかに、`fullscreen=True`
 (最初の窓を画面いっぱいにし、位置が窓の中身と揃う)と`taskbar=False`を指定できます。
 
-## Pillowの画像
+## Pillowとmatplotlib
 
-Pillowの`ImageTk`には対応していません。`python3 -m tuitkinter`では説明付きのエラーになりますが、`import`を置き換えた
-場合、Windowsでは`master`に端末版の窓を渡すとPythonが強制終了します。JPEGなどを表示するときは、PNGに変換して
-標準の`PhotoImage`に渡します。
+Pillowの`ImageTk`とmatplotlibのTk用の表示先(`TkAgg`)は、普通はTkのCの関数を呼んで画素をTkに渡します。
+端末版の窓にはその関数がありません。tuitkinterは、これらのモジュールが読み込まれたときにその関数を差し替えるので、
+どちらも書き換えずに動きます。差し替えた関数が働くのは端末版の窓だけです。`import tuitkinter as tk`として本物の
+tkinterも一緒に使うプログラムでは、本物の窓には元の関数が使われます。
 
 ```python
-buf = io.BytesIO()
-im.save(buf, "PNG")                        # im: Image.open(...)で開いた画像
-photo = tk.PhotoImage(data=buf.getvalue())
+from PIL import Image, ImageTk
+photo = ImageTk.PhotoImage(Image.open("photo.jpg"))   # JPEGなど、Pillowが読める形式なら何でもよい
+tk.Label(root, image=photo).pack()
 ```
+
+matplotlibのプログラムは、そのまま動きます。matplotlibは図の大きさをピクセルで決めるので、`--pixels`を指定します
+(指定しないと、tuitkinterが警告します)。
+
+```sh
+python3 -m tuitkinter --pixels 8x16 plot.py     # plt.show()で、端末に図が開く
+```
+
+`python3 -m tuitkinter`で動かすと、表示先の指定(`MPLBACKEND`、`matplotlibrc`、`matplotlib.use()`)が無いとき、
+matplotlibは`TkAgg`を使います。端末には`DISPLAY`が無いので、そのままでは何も表示しない`Agg`が選ばれるためです。
+`import tuitkinter as tk`とした場合は、図を埋め込むtkinterのプログラムと同じように、端末版の窓に
+`FigureCanvasTkAgg`を置きます。ツールバーも動きますが、アイコンは数セルの大きさしかありません。matplotlibのキー
+(`p`で移動、`o`で拡大、`h`で元に戻す、`s`で保存)の方が使いやすいでしょう。
 
 [使い方](usage.md#環境変数)の環境変数は、Pythonからも使えます。

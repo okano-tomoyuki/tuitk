@@ -106,14 +106,15 @@ through `include/tuitk_compat`. See [Using tuitk from C](docs/usage.md#using-tui
   terminals that support sixel
 - Fonts: the `font` command. Bold, italic, underline and overstrike are shown; the typeface and size do not change
 - `ttk::style`: colors, text attributes and padding (image-based elements are not drawn)
-- Not supported: canvas `postscript` and `-stipple`, Pillow's `ImageTk` ([alternative](docs/python.md#pillow-images))
+- From Python: Pillow's `ImageTk` and matplotlib ([Pillow and matplotlib](docs/python.md#pillow-and-matplotlib))
+- Not supported: canvas `postscript` and `-stipple`
 
 tuitk is in early development. Bug reports and feedback are welcome.
 
 ## Documentation
 
 - [Using tuitk](docs/usage.md): terminals, keys, windows, images, canvas, the browser backend, environment variables
-- [Using tuitk from Python](docs/python.md): installing, running, replacing the import, Pillow images
+- [Using tuitk from Python](docs/python.md): installing, running, replacing the import, Pillow and matplotlib
 - [Designer](docs/designer.md): an editor for screens, and using it from Vim (in development)
 - [Development](docs/development.md): building, tests, formatting
 - [Changelog](CHANGELOG.md)

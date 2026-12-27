@@ -167,8 +167,8 @@ int TuiGet_Coord(Tcl_Interp *interp, Tcl_Obj *obj, int vertical, int *out)
     return TCL_OK;
 }
 
-/* 数値の後の単位は、Tkのものに加えて、換算の影響を受けないu(セル)を使える。 */
-int TuiGet_Pixels(Tcl_Interp *interp, Tcl_Obj *obj, TuiAxis axis, int *out)
+/* 数値と単位を読む。結果はピクセル(換算前の値)で、uのときは*cellsを1にしてセル数を返す。 */
+static int ParseDistance(Tcl_Interp *interp, Tcl_Obj *obj, double *out, int *cellsOut)
 {
     const char *s = Tcl_GetString(obj);
     char *end;
@@ -217,13 +217,41 @@ int TuiGet_Pixels(Tcl_Interp *interp, Tcl_Obj *obj, TuiAxis axis, int *out)
     if (mm > 0) {
         d *= mm * (tuiUnitW * tuiUnitH > 1 ? 96 / 25.4 : 1 / 2.5);
     }
-    *out = cells ? (int)(d < 0 ? d - 0.5 : d + 0.5) : TuiCell_Size(d, axis);
+    *out = d;
+    *cellsOut = cells;
     return TCL_OK;
 bad:
     if (interp) {
         Tcl_SetObjResult(interp, Tcl_ObjPrintf("bad screen distance \"%s\"", s));
     }
     return TCL_ERROR;
+}
+
+/* 数値の後の単位は、Tkのものに加えて、換算の影響を受けないu(セル)を使える。 */
+int TuiGet_Pixels(Tcl_Interp *interp, Tcl_Obj *obj, TuiAxis axis, int *out)
+{
+    double d;
+    int cells;
+    if (ParseDistance(interp, obj, &d, &cells) != TCL_OK) {
+        return TCL_ERROR;
+    }
+    *out = cells ? (int)(d < 0 ? d - 0.5 : d + 0.5) : TuiCell_Size(d, axis);
+    return TCL_OK;
+}
+
+/* TuiGet_Pixelsと同じ書き方を受け付けるが、セルにせずピクセルのまま返す(uはセルの大きさを掛ける)。 */
+int TuiGet_ScreenPixels(Tcl_Interp *interp, Tcl_Obj *obj, TuiAxis axis, int *out)
+{
+    double d;
+    int cells;
+    if (ParseDistance(interp, obj, &d, &cells) != TCL_OK) {
+        return TCL_ERROR;
+    }
+    if (cells) {
+        d *= axis == PX_Y || axis == PX_H ? tuiUnitH : tuiUnitW;
+    }
+    *out = (int)(d < 0 ? d - 0.5 : d + 0.5);
+    return TCL_OK;
 }
 
 int TuiGet_Pad(Tcl_Interp *interp, Tcl_Obj *obj, TuiAxis axis, int *a, int *b)

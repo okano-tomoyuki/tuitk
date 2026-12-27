@@ -73,12 +73,22 @@ def pixelcell(width=None, height=None):
 # python -m tuitkinter --root で指定した、最初の窓の状態(normal、zoomed、fullscreen)。Noneなら環境変数TUITK_ROOTに従う
 root_state = None
 load_hooks = []     # Tkを読み込むたびに、Tclのインタプリタを渡して呼ぶ(testingが使う)
+_interps = set()    # tuitkを読み込んだインタプリタのアドレス(interpaddr)
 # 別の端末からつなげるようにするか(--allow-attach、環境変数TUITK_ATTACH)。onか名前。Noneならしない
 attach = os.environ.get("TUITK_ATTACH") or None
 
 
+def ours(tk):
+    """tkappが、本物のTkでなくtuitkのものなら真。"""
+    try:
+        return tk.interpaddr() in _interps
+    except (AttributeError, _tkinter.TclError):
+        return False
+
+
 def _load_tk(tk):
     tk.call("load", LIBRARY, "Tuitk")
+    _interps.add(tk.interpaddr())
     tk.call("tuitk::pixelcell", *_cell)
     if root_state == "fullscreen":
         tk.call("wm", "attributes", ".", "-fullscreen", 1)

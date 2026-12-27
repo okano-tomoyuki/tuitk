@@ -17,8 +17,9 @@
     tuitkinter.pixelcell(8, 16)                     # Tk()より前に呼ぶ
     python -m tuitkinter --pixels 8x16 app.py
 """
-from . import _loader
+from . import _loader, _patches
 
 _doc = __doc__
 _loader.fill(globals())
 __doc__ = _doc
+_patches.install()
