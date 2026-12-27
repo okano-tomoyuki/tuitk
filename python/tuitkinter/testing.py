@@ -115,7 +115,7 @@ class Screen:
                     else:
                         sys.modules[name] = value
                 self._saved_modules = None
-            default = os.environ.get("TUITK_BACKEND") or ("console" if os.name == "nt" else "ansi")
+            default = _loader.option("backend") or ("console" if os.name == "nt" else "ansi")
             _loader._lib.Tuitk_SetBackend(default.encode())
         if check:
             self._check()

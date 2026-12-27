@@ -15,6 +15,22 @@ The library (`TUITK_VERSION` in `include/tuitk.h`) and the Python package `tuitk
   shown without `--pixels`
 - An `rgba` format for photo images: `put` takes raw pixels with `-format {rgba -width N}`, and `data -format rgba`
   returns them
+- `tuish --opts` and `python3 -m tuitkinter --opts`, which add options after those in `TUITK_OPTS`, and
+  `tuitk::option`, which reads them and changes those that take effect while the program runs
+- The `wheel:buttons` option (or `x11`), which reports the mouse wheel as buttons 4 and 5, as Tk 8.6 on X11 does,
+  for programs that bind only `<Button-4>` and `<Button-5>` (CustomTkinter's scrollable frame and others)
+- Tk's own options in a script's arguments: `-name` and `-geometry` take effect, and `-display`, `-sync`, `-use`,
+  `-visual` and `-colormap` are accepted and ignored. As in Tk, they are removed from `argv`
+- `Tuitk_SetOptions()` and `Tuitk_GetOption()` in the C API
+
+### Changed
+
+- **Breaking:** tuitk's settings are now given in one environment variable, `TUITK_OPTS`, as a list such as
+  `TUITK_OPTS=root:zoomed,taskbar:off`, instead of a variable each. `TUITK_ROOT`, `TUITK_TASKBAR`, `TUITK_COLORS`,
+  `TUITK_AMBIGUOUS`, `TUITK_TITLE`, `TUITK_MAX_FPS`, `TUITK_OUTPUT`, `TUITK_GRAPHICS`, `TUITK_CELL_PIXELS`,
+  `TUITK_ATTACH`, `TUITK_ATTACH_AUTH`, `TUITK_CONSOLE`, `TUITK_BACKEND`, `TUITK_WEB` and `TUITK_SIZE` are no longer
+  read, and a warning names the option to use instead. `TUITK_ATTACH_PASSWORD` and `TUITK_ATTACH_PASSWORD_FILE`
+  stay as they are. See [Options](docs/usage.md#options)
 
 ### Fixed
 

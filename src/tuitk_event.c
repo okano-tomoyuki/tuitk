@@ -449,7 +449,19 @@ static void Mouse(App *app, const TuiInput *in)
         Pointer(app, app->pressWin ? app->pressWin : w, EV_MOTION, in, 1);
         break;
     case TUI_IN_WHEEL:
-        if (!title) {
+        if (title) {
+            break;
+        }
+        if (TuiOpts_Is("wheel", "buttons")) {
+            /* X11のTk 8.6と同じく、ボタン4(上)と5(下)の押下と離しとして送る(TUITK_OPTS=wheel:buttons)。
+             * 本物のボタンと違い、窓を手前に出したり、クリックを数えたりはしない。 */
+            TuiInput b = *in;
+            b.button = in->delta > 0 ? 4 : 5;
+            Pointer(app, w, EV_BUTTON, &b, 1);
+            app->buttons |= TUI_BUTTON_MASK(b.button);
+            Pointer(app, w, EV_BUTTONREL, &b, 1);
+            app->buttons &= ~TUI_BUTTON_MASK(b.button);
+        } else {
             Pointer(app, w, EV_WHEEL, in, 1);
         }
         break;

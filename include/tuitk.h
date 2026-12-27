@@ -48,13 +48,22 @@ TUITK_API int Tuitk_GetNumMainWindows(void);
 
 /*
  * 描画バックエンドを名前で選ぶ("ansi" / "console" / "headless")。画面の使用を始める前に呼ぶこと。
- * 未指定なら環境変数TUITK_BACKEND、それも無ければPOSIXでは"ansi"、Windowsでは"console"。未知の名前や、
+ * 未指定ならTUITK_OPTSのbackend、それも無ければPOSIXでは"ansi"、Windowsでは"console"。未知の名前や、
  * 既に画面を使い始めている場合はTCL_ERRORを返す。
  */
 TUITK_API int Tuitk_SetBackend(const char *name);
 
 /* 端末を元の状態に戻す。通常は自動で呼ばれる。複数回呼んでもよい。 */
 TUITK_API void Tuitk_Shutdown(void);
+
+/*
+ * tuitkの指定を、環境変数TUITK_OPTSの後に重ねる(tuishやpython -m tuitkinterの--opts)。書き方はTUITK_OPTSと同じ
+ * ("x11,root:zoomed"など)。Tuitk_Init()より前に呼ぶこと。成功ならNULL、誤りがあればその説明を返す。
+ */
+TUITK_API const char *Tuitk_SetOptions(const char *list);
+
+/* 指定の値("root"なら"zoomed"など)。指定が無ければNULL。 */
+TUITK_API const char *Tuitk_GetOption(const char *name);
 
 #ifdef __cplusplus
 }

@@ -1,7 +1,7 @@
 # 保存した画面(test/snapshots)をHTMLにして、ブラウザで見られるようにする。
 # 今回の画面が保存したものと違ったもの(出力先にあるもの)は、左右に並べ、違う行に印を付ける。
 #
-# 使い方: TUITK_BACKEND=headless tuish tools/snapshot_html.tcl 保存した場所 出力先
+# 使い方: TUITK_OPTS=backend:headless tuish tools/snapshot_html.tcl 保存した場所 出力先
 #         (make snapshot-html。出力先/index.htmlができる)
 # 文字の幅は、tuitkと同じ計算(font measure)で決める。
 

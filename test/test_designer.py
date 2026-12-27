@@ -73,7 +73,7 @@ class DesignerTest(unittest.TestCase):
             script = os.path.join(d, "run.py")
             with open(script, "w", encoding="utf-8") as f:
                 f.write(HELPERS.format(designer=DESIGNER, path=path) + textwrap.dedent(code))
-            env = dict(os.environ, PYTHONPATH=PACKAGE, TUITK_BACKEND="headless", TUITK_SIZE="110x36",
+            env = dict(os.environ, PYTHONPATH=PACKAGE, TUITK_OPTS="backend:headless,size:110x36",
                        PYTHONIOENCODING="utf-8")
             p = subprocess.run([sys.executable, "-m", "tuitkinter", "--pixels", "8x16", script], env=env,
                                capture_output=True, encoding="utf-8", timeout=20, stdin=subprocess.DEVNULL)
@@ -626,7 +626,7 @@ class DesignerTest(unittest.TestCase):
             self.assertEqual(generate.find_project(screen), os.path.join(d, "this.tkproj.json"))
 
     def test_command_line(self):
-        env = dict(os.environ, PYTHONPATH=PACKAGE, TUITK_BACKEND="headless", PYTHONIOENCODING="utf-8")
+        env = dict(os.environ, PYTHONPATH=PACKAGE, TUITK_OPTS="backend:headless", PYTHONIOENCODING="utf-8")
         for args, code, word in ((["none.json"], 1, "none.json"), (["-h"], 0, "--jump"), (["a", "b"], 2, "tkui.json"),
                                  (["--jump"], 2, "tkui.json"), (["--language", "c", "a"], 2, "tkui.json"),
                                  (["--jump", "j", "--language", "zig", "none.json"], 1, "none.json")):

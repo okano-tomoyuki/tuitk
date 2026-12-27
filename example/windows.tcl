@@ -6,7 +6,7 @@
 #   - Drag the title bar to move a window; drag the right or bottom edge to resize it
 #   - In the title bar, [_] minimizes, [^] maximizes ([v] restores) and [x] closes. Double-clicking the title maximizes
 #   - Click the taskbar on the bottom line to switch windows. F6 and Shift+F6 also move between them
-#   - Change the initial state with environment variables: TUITK_ROOT=zoomed, TUITK_ROOT=fullscreen, TUITK_TASKBAR=on|off
+#   - Change the initial state with environment variables: TUITK_OPTS=root:zoomed, TUITK_OPTS=root:fullscreen, TUITK_OPTS=taskbar:on|off
 
 wm title . "Windows"
 bind . <Control-q> {destroy .}

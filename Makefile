@@ -67,15 +67,15 @@ $(BUILD)/%.o: %.c
 	$(CC) $(WARN) $(CFLAGS) -Iinclude $(TCL_CFLAGS) -MMD -MP -c -o $@ $<
 
 test: $(TUISH)
-	TUITK_BACKEND=headless TUITK_SIZE=80x24 $(TUISH) test/all.tcl
+	TUITK_OPTS=backend:headless,size:80x24 $(TUISH) test/all.tcl
 
 # 保存した画面(test/snapshots)を、今の画面で書き直す。意図した見た目の変更のあとで使い、git diffで確かめる
 snapshot-update: $(TUISH)
-	TUITK_SNAPSHOT_UPDATE=1 TUITK_BACKEND=headless TUITK_SIZE=80x24 $(TUISH) test/all.tcl snapshot.test
+	TUITK_SNAPSHOT_UPDATE=1 TUITK_OPTS=backend:headless,size:80x24 $(TUISH) test/all.tcl snapshot.test
 
 # 保存した画面と、違った画面(build/snapshots)をHTMLで見る: build/snapshots/index.html
 snapshot-html: $(TUISH)
-	TUITK_BACKEND=headless $(TUISH) tools/snapshot_html.tcl test/snapshots build/snapshots
+	TUITK_OPTS=backend:headless $(TUISH) tools/snapshot_html.tcl test/snapshots build/snapshots
 
 # Tclのloadで読み込める拡張(stubを使い、読み込んだ側のTclで動く)と、それを使うPythonのパッケージ。
 # stubを使うとTclのヘッダが-pedanticの警告を出すので、ここでは付けない。

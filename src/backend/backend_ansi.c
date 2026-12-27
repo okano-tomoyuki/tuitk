@@ -34,7 +34,7 @@ static int StartsWith(const char *s, const char *prefix)
 /* 端末の色数。分からなければ16。 */
 static int Colors(const char *term)
 {
-    const char *s = getenv("TUITK_COLORS"), *ct = getenv("COLORTERM");
+    const char *s = TuiOpts_Get("colors"), *ct = getenv("COLORTERM");
     if (s && *s) {
         if (strcmp(s, "truecolor") == 0) {
             return VT_TRUECOLOR;

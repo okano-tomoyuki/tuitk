@@ -41,6 +41,7 @@ add_library(tuitk
     src/tuitk_imgfile.c
     src/tuitk_library.c
     src/tuitk_optdb.c
+    src/tuitk_opts.c
     src/tuitk_option.c
     src/tuitk_scroll.c
     src/tuitk_style.c
@@ -110,6 +111,6 @@ if(TUITK_BUILD_TESTS)
         add_test(NAME ${test_name}
                  COMMAND tuish "${CMAKE_CURRENT_SOURCE_DIR}/test/all.tcl" ${test_name}.test)
         set_tests_properties(${test_name} PROPERTIES TIMEOUT 120
-            ENVIRONMENT "TUITK_BACKEND=headless;TUITK_SIZE=80x24;TUITK_SNAPSHOT_OUT=${CMAKE_CURRENT_BINARY_DIR}/snapshots")
+            ENVIRONMENT "TUITK_OPTS=backend:headless,size:80x24;TUITK_SNAPSHOT_OUT=${CMAKE_CURRENT_BINARY_DIR}/snapshots")
     endforeach()
 endif()

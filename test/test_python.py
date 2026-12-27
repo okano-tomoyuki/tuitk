@@ -14,14 +14,17 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 PACKAGE = os.environ.get("TUITKINTER_PATH", os.path.join(os.path.dirname(HERE), "build", "python"))
 
 
-def run(code, *args, module=False, **env):
-    """別のプロセスで実行し、(終了コード, 標準出力, 標準エラー出力)を返す。"""
+OPTS = "backend:headless,size:80x24,root:fullscreen,taskbar:off"
+
+
+def run(code, *args, module=False, opts="", **env):
+    """別のプロセスで実行し、(終了コード, 標準出力, 標準エラー出力)を返す。optsはTUITK_OPTSのOPTSの後に足す。"""
     with tempfile.TemporaryDirectory() as d:
         path = os.path.join(d, "app.py")
         with open(path, "w", encoding="utf-8") as f:
             f.write(textwrap.dedent(code))
         cmd = [sys.executable] + (["-m", "tuitkinter", *(module if isinstance(module, list) else [])] if module else []) + [path, *args]
-        e = dict(os.environ, PYTHONPATH=PACKAGE, TUITK_BACKEND="headless", TUITK_SIZE="80x24", TUITK_ROOT="fullscreen", TUITK_TASKBAR="off", PYTHONIOENCODING="utf-8")
+        e = dict(os.environ, PYTHONPATH=PACKAGE, TUITK_OPTS=OPTS + "," + opts, PYTHONIOENCODING="utf-8")
         e.update(env)
         p = subprocess.run(cmd, env=e, capture_output=True, encoding="utf-8", timeout=60, stdin=subprocess.DEVNULL)
         return p.returncode, p.stdout.replace("\r\n", "\n"), p.stderr.replace("\r\n", "\n")
@@ -88,6 +91,23 @@ class Loading(unittest.TestCase):
             print("end")
             """)
         self.assertEqual((rc, out), (0, "quit 1\ninner\nouter\nend\n"), err)
+
+    def test_opts(self):
+        """--optsはTUITK_OPTSの後に重ねる。wheel:buttonsでは、ホイールがボタン4と5として届く(X11のTk 8.6と同じ)"""
+        app = """
+            import tkinter as tk
+            r = tk.Tk(); f = tk.Frame(r, width=10, height=3); f.pack(); r.update()
+            f.bind("<Button-4>", lambda e: print("up", e.num)); f.bind("<Button-5>", lambda e: print("down", e.num))
+            f.bind("<MouseWheel>", lambda e: print("wheel", e.delta))
+            for delta in (120, -120):
+                r.tk.call("tuitk::inject", "wheel", delta, f.winfo_rootx(), f.winfo_rooty()); r.update()
+            print(r.state())
+            """
+        self.assertEqual(run(app, module=["--opts", "x11,root:zoomed"])[:2], (0, "up 4\ndown 5\nzoomed\n"))
+        self.assertEqual(run(app, module=["--opts=wheel:mousewheel"], opts="x11")[:2],
+                         (0, "wheel 120\nwheel -120\nnormal\n"))
+        rc, out, err = run(app, module=["--opts", "bogus"])
+        self.assertEqual((rc, err), (2, 'tuitkinter: --opts: unknown option "bogus"\n'))
 
     def test_star_import(self):
         rc, out, err = run("from tuitkinter import *\nprint(Tk().winfo_class(), END)")
@@ -244,15 +264,15 @@ class Loading(unittest.TestCase):
             """
 
     def test_root(self):
-        """--rootで最初の窓の状態を選ぶ。指定が無ければTUITK_ROOTに従う"""
+        """--rootで最初の窓の状態を選ぶ。指定が無ければTUITK_OPTSのrootに従う"""
         app = """
             import tkinter as tk
             r = tk.Tk(); tk.Label(r, text="x").pack(); r.update()
             print(r.state(), r.attributes("-fullscreen"), r.winfo_width())
             """
         self.assertEqual(run(app, module=["--root", "zoomed"])[:2], (0, "zoomed 0 78\n"))
-        self.assertEqual(run(app, module=["--root=normal"], TUITK_ROOT="zoomed")[:2], (0, "normal 0 1\n"))
-        self.assertEqual(run(app, module=True, TUITK_ROOT="zoomed")[:2], (0, "zoomed 0 78\n"))
+        self.assertEqual(run(app, module=["--root=normal"], opts="root:zoomed")[:2], (0, "normal 0 1\n"))
+        self.assertEqual(run(app, module=True, opts="root:zoomed")[:2], (0, "zoomed 0 78\n"))
         self.assertEqual(run(app, module=True)[:2], (0, "normal 1 80\n"))
         self.assertEqual(run("", module=["--root", "big"])[0], 2)
 
@@ -296,7 +316,7 @@ def gui(body):
 class Testing(unittest.TestCase):
     """tuitkinter.testing。環境変数を空にして、Screenが自分でheadlessに切り替えることも確かめる"""
 
-    NOENV = dict(TUITK_BACKEND="", TUITK_SIZE="", TUITK_ROOT="", TUITK_TASKBAR="")
+    NOENV = dict(TUITK_OPTS="")
 
     def check(self, code, expected, module=False):
         rc, out, err = run(code, module=module, **self.NOENV)
@@ -444,7 +464,6 @@ class Console(unittest.TestCase):
             done = []
             def client():
                 env = dict(os.environ, TUITK_ATTACH_PASSWORD="secret")
-                env.pop("TUITK_ATTACH", None)
                 p = subprocess.run([sys.executable, "-m", "tuitkinter", "--attach", sys.argv[1]],
                                    input="value + 1\\nvalue = 2; print('printed')\\ndef f(x):\\n    return x * value\\n\\nf(5)\\n",
                                    capture_output=True, encoding="utf-8", env=env, timeout=30)
@@ -471,7 +490,6 @@ class Console(unittest.TestCase):
             done = []
             def client():
                 env = dict(os.environ, TUITK_ATTACH_PASSWORD="secret")
-                env.pop("TUITK_ATTACH", None)
                 for source in ("print('bye'); exit(3)\\n1\\n", "quit\\n", "import sys\\nsys.exit(4)\\n",
                                "try:\\n    detach()\\nexcept SystemExit:\\n    pass\\n\\n"):
                     p = subprocess.run([sys.executable, "-m", "tuitkinter", "--attach", sys.argv[1]], input=source,
@@ -526,8 +544,8 @@ class TerminalOutput(unittest.TestCase):
             path = os.path.join(d, "app.py")
             with open(path, "w", encoding="utf-8") as f:
                 f.write(textwrap.dedent(app))
-            e = dict(os.environ, PYTHONPATH=PACKAGE, TERM="xterm", PYTHONIOENCODING="utf-8", **env)
-            e.pop("TUITK_BACKEND", None)
+            e = dict(os.environ, PYTHONPATH=PACKAGE, TERM="xterm", PYTHONIOENCODING="utf-8", TUITK_OPTS="")
+            e.update(env)
             p = subprocess.Popen([sys.executable, "-m", "tuitkinter", path, *args], env=e, stdin=slave, stdout=slave,
                                  stderr=slave, close_fds=True)
             os.close(slave)
@@ -584,7 +602,7 @@ class TerminalOutput(unittest.TestCase):
             self.assertEqual(code, 0)
             self.assertIn("\033[H\u2500\033[6n", text)
             self.assertIn(f"width {width} 'abc'", text)
-        code, text = self.pty(app, env={"TUITK_AMBIGUOUS": "2"})          # 指定があれば問い合わせない
+        code, text = self.pty(app, env={"TUITK_OPTS": "ambiguous:2"})          # 指定があれば問い合わせない
         self.assertNotIn("\033[6n", text)
         self.assertIn("width 2 ''", text)
 
@@ -606,7 +624,7 @@ class TerminalOutput(unittest.TestCase):
         self.assertEqual(titles, ["MainWindow", "Dialog \u6771\u4eac", "MainWindow", "\u6771" * 84])
         self.assertLess(text.index("\033[22;0t"), text.index("\033]2;"))
         self.assertGreater(text.rindex("\033[23;0t"), text.rindex("\033]2;"))
-        code, text = self.pty(app, env={"TUITK_TITLE": "off"})
+        code, text = self.pty(app, env={"TUITK_OPTS": "title:off"})
         self.assertEqual(code, 0)
         self.assertNotIn("\033]2;", text)
 
@@ -639,7 +657,7 @@ class TerminalOutput(unittest.TestCase):
             """
         frames = {}
         for fps in ("", "20", "0"):
-            code, text = self.pty(app, env={"TUITK_MAX_FPS": fps} if fps else {})
+            code, text = self.pty(app, env={"TUITK_OPTS": "max-fps:" + fps} if fps else {})
             self.assertEqual(code, 0)
             self.assertIn("ZZZZZZ", text)                        # 最後の内容は必ず送る
             frames[fps] = text.count("\033[?2026h")
@@ -652,7 +670,7 @@ class TerminalOutput(unittest.TestCase):
         self.assertGreater(frames["0"], 100)
 
     def test_pass(self):
-        code, during, after = self.run_in_pty(TUITK_OUTPUT="pass")
+        code, during, after = self.run_in_pty(TUITK_OPTS="output:pass")
         self.assertEqual((code, during), (0, ["os-write", "child", "tcl", "os-error"]))
 
 

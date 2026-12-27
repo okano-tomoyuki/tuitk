@@ -2,7 +2,7 @@
  * backend_headless.c -- 端末を使わないバックエンド(自動テスト用)
  *
  * 画面サイズはTuiHeadless_SetSize(tuitk::inject resize 幅 高さ)、それが無ければ
- * 環境変数TUITK_SIZE(例: "80x24")で決まる。描画結果はコアの
+ * TUITK_OPTSのsize(例: "size:80x24")で決まる。描画結果はコアの
  * セルバッファに残るので、tuitk::screen等で確認できる。
  */
 #include <stdio.h>
@@ -53,7 +53,7 @@ static void Size(int *w, int *h)
         *h = fixedH;
         return;
     }
-    s = getenv("TUITK_SIZE");
+    s = TuiOpts_Get("size");
     if (!s || sscanf(s, "%dx%d", w, h) != 2 || *w < 1 || *h < 1) {
         *w = 80;
         *h = 24;
@@ -68,7 +68,7 @@ static void Put(int x, int y, const TuiCell *cells, int n)
     (void)n;
 }
 
-/* 画素の画像は、TUITK_GRAPHICS=sixelのときだけ描く(テスト用)。送ったものはtuitk::graphics sentで見る */
+/* 画素の画像は、TUITK_OPTS=graphics:sixelのときだけ描く(テスト用)。送ったものはtuitk::graphics sentで見る */
 static int Graphics(int *cw, int *ch)
 {
     (void)cw;

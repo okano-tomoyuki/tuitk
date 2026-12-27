@@ -5,7 +5,8 @@
  * スクリプトは、OSの文字コードに関わらずUTF-8として読む(Tcl 9のtclshと同じ)。
  * 標準入力は画面の操作に使うため、対話は画面の中のコンソールで行う。スクリプトを渡さなければ、
  * wishと同じく空の窓とコンソールを開く。--consoleを付けると、F12でコンソールを開け閉めできる。
- * --allow-attach(か環境変数TUITK_ATTACH)を付けると、同じユーザーが別の端末から --attach でつなげる。
+ * --allow-attach(かTUITK_OPTS=attach)を付けると、同じユーザーが別の端末から --attach でつなげる。
+ * --optsは、環境変数TUITK_OPTSと同じ書き方の指定を、その後に重ねる。
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -20,12 +21,13 @@ static const char usage[] =
     "       %s --attach ?name?\n"
     "\n"
     "options:\n"
+    "  --opts list           tuitk options, as in TUITK_OPTS (such as x11,root:zoomed), after those in TUITK_OPTS\n"
     "  --console             F12 opens and closes a console to run Tcl commands in the running script\n"
-    "  --allow-attach[=name] let you attach to the running script from another terminal (also TUITK_ATTACH)\n"
+    "  --allow-attach[=name] let you attach to the running script from another terminal (also TUITK_OPTS=attach)\n"
     "  --attach ?name?       attach to a running program and run commands in it\n"
     "  --help                show this message\n"
     "\n"
-    "Attach needs TUITK_ATTACH_PASSWORD or TUITK_ATTACH_PASSWORD_FILE, or TUITK_ATTACH_AUTH=generate|none.\n";
+    "Attach needs TUITK_ATTACH_PASSWORD or TUITK_ATTACH_PASSWORD_FILE, or TUITK_OPTS=attach-auth:generate|none.\n";
 
 static Tcl_Obj *External(const char *s)
 {
@@ -42,12 +44,25 @@ int main(int argc, char **argv)
     Tcl_Interp *interp;
     Tcl_Obj *args, *path = NULL;
     int i, code, first = 1, console = 0, attach = 0;
-    const char *allow = getenv("TUITK_ATTACH");
+    const char *allow = NULL, *opts, *error;
 
     for (; first < argc && strncmp(argv[first], "--", 2) == 0; first++) {
         if (strcmp(argv[first], "--") == 0) {
             first++;
             break;
+        } else if (strcmp(argv[first], "--opts") == 0 || strncmp(argv[first], "--opts=", 7) == 0) {
+            if (argv[first][6] == '=') {
+                opts = argv[first] + 7;
+            } else if (first + 1 < argc) {
+                opts = argv[++first];
+            } else {
+                fprintf(stderr, "%s: --opts needs a list such as x11,root:zoomed\n", argv[0]);
+                return 2;
+            }
+            if ((error = Tuitk_SetOptions(opts)) != NULL) {
+                fprintf(stderr, "%s: --opts: %s\n", argv[0], error);
+                return 2;
+            }
         } else if (strcmp(argv[first], "--console") == 0) {
             console = 1;
         } else if (strcmp(argv[first], "--allow-attach") == 0) {
@@ -66,6 +81,9 @@ int main(int argc, char **argv)
             fprintf(stderr, usage, argv[0], argv[0]);
             return 2;
         }
+    }
+    if (!allow) {
+        allow = Tuitk_GetOption("attach");
     }
     Tcl_FindExecutable(argv[0]);
     interp = Tcl_CreateInterp();

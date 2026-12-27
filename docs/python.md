@@ -51,6 +51,7 @@ pip install --find-links dist tuitkinter   # the right one is chosen
 python3 -m tuitkinter app.py                    # app.py is not modified
 python3 -m tuitkinter --pixels 8x16 app.py      # for programs that give sizes in pixels
 python3 -m tuitkinter --root zoomed app.py      # fill the terminal (normal, zoomed or fullscreen)
+python3 -m tuitkinter --opts x11 app.py         # tuitk options, as in TUITK_OPTS (see below)
 ```
 
 With `python3 -m tuitkinter`, everything is shown in the terminal, including what libraries use. Output of `print`
@@ -171,4 +172,4 @@ Under `python3 -m tuitkinter`, matplotlib uses `TkAgg` unless a backend is set (
 that embeds a figure. The toolbar works, but its icons are only a few cells wide; matplotlib's keys (`p` pan,
 `o` zoom, `h` home, `s` save) are easier to use.
 
-The environment variables in [Using tuitk](usage.md#environment-variables) work from Python too.
+The options in [Using tuitk](usage.md#options) (`TUITK_OPTS`) work from Python too.

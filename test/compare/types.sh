@@ -6,6 +6,6 @@ cd "$(dirname "$0")/../.." || exit 1
 out=$(mktemp -d) || exit 1
 trap 'rm -rf "$out"' EXIT
 python3 test/compare/types.py > "$out/tk" 2>&1
-TUITK_BACKEND=headless TUITK_SIZE=200x80 PYTHONPATH=build/python \
+TUITK_OPTS=backend:headless,size:200x80 PYTHONPATH=build/python \
     python3 -m tuitkinter test/compare/types.py > "$out/tuitk" 2>&1
 diff "$out/tk" "$out/tuitk"

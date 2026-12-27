@@ -1,4 +1,4 @@
-"""python -m tuitkinter ?--pixels 幅x高さ? ?--root 状態? ?--console? app.py ?引数...? / ... -m モジュール ?引数...?
+"""python -m tuitkinter ?--opts 指定? ?--pixels 幅x高さ? ?--root 状態? ?--console? app.py ?引数...? / ... -m モジュール ?引数...?
 
 引数が無ければ、空の窓とPythonのコンソールを開く。
 """
@@ -10,12 +10,14 @@ import sys
 from . import _console, _loader
 
 USAGE = """\
-usage: python -m tuitkinter [--pixels WxH] [--root STATE] [--console] [--allow-attach[=NAME]]
-                            [-m module | file.py] [args ...]
+usage: python -m tuitkinter [--opts LIST] [--pixels WxH] [--root STATE] [--console]
+                            [--allow-attach[=NAME]] [-m module | file.py] [args ...]
 
 Run an unmodified tkinter program in the terminal. Without a program, open an empty
 window and a Python console.
 
+  --opts LIST    tuitk options, as in TUITK_OPTS (such as x11,root:zoomed).
+                 They are applied after those in TUITK_OPTS.
   --pixels WxH   treat one character cell as WxH pixels (for example 8x16).
                  Use it for programs that specify sizes in pixels.
   --root STATE   how to show the main window: normal (default), zoomed
@@ -23,8 +25,8 @@ window and a Python console.
   --console      F12 opens and closes a Python console in the running program.
   --allow-attach[=NAME]
                  let you attach to the running program from another terminal
-                 (also TUITK_ATTACH). Needs TUITK_ATTACH_PASSWORD or
-                 TUITK_ATTACH_PASSWORD_FILE, or TUITK_ATTACH_AUTH=generate|none.
+                 (also TUITK_OPTS=attach). Needs TUITK_ATTACH_PASSWORD or
+                 TUITK_ATTACH_PASSWORD_FILE, or TUITK_OPTS=attach-auth:generate|none.
 
        python -m tuitkinter --attach [NAME]
 
@@ -49,10 +51,16 @@ def main():
             continue
         if option == "--attach" and not equal:
             return _console.attach_client(args[0] if args else "")
-        if option not in ("--pixels", "--root"):
+        if option not in ("--pixels", "--root", "--opts"):
             return fail("unknown option " + option)
         if not equal:
             value = args.pop(0) if args else ""
+        if option == "--opts":
+            try:
+                _loader.set_options(value)
+            except ValueError as e:
+                return fail("--opts: %s" % e)
+            continue
         if option == "--root":
             if value not in ("normal", "zoomed", "fullscreen"):
                 return fail("--root needs normal, zoomed or fullscreen")
