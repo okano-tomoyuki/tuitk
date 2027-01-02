@@ -311,8 +311,11 @@ same value. Where you want characters, add `u`, as in `-padx 1u`.
 ![canvas](images/canvas.gif)
 
 Inside a `canvas`, pixel coordinates can be used as is. Taking 8x16 pixels as one cell, diagonal lines and circles are
-drawn with Braille characters, horizontal and vertical lines with box-drawing characters, and fills with colors in
-half-cell units. A font that can show Braille is required.
+drawn with Braille characters, and horizontal and vertical lines with box-drawing characters. Rectangles are filled
+with colors in half-cell units; ovals, polygons and arcs are filled with Braille dots. The dots of one character have
+one color, so where an outline of another color passes, only the outline is drawn. Text on such a shape has the fill
+color as its background. Shapes up to 3 cells wide or 2 cells high are drawn in Braille dots of the fill color,
+without a separate outline. A font that can show Braille is required.
 
 ```tcl
 canvas .c -width 200 -height 200               ;# becomes 25 columns x 13 rows

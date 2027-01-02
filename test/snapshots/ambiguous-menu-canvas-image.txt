@@ -2,11 +2,11 @@ size 80x24
 -- text
  ファイル
 +------+                  +----------+    ⢀⣠⠤⠤⠤⠤⢤⣀
-| 開く |                  |          |  ⢀⠔⠉      ⠈⠑⢄
-+------+                  |          |  ⡎          ⠈⡆
-| 終了 |                  |          |  ⡇           ⡕
-+------+                  |          |  ⢣          ⢠⠃
-                          +----------+   ⠑⢤⣀    ⢀⣠⠔⠁
+| 開く |                  |          |  ⢀⠔⠉⣿⣿⣿⣿⣿⣿⠈⠑⢄
++------+                  |          |  ⡎⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⠈⡆
+| 終了 |                  |          |  ⡇⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⡕
++------+                  |          |  ⢣⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⢠⠃
+                          +----------+   ⠑⢤⣀⣿⣿⣿⣿⢀⣠⠔⠁
                                            ⠈⠉⠉⠊⠉⠉
 
 
@@ -26,12 +26,12 @@ size 80x24
 
 -- style
 ..........AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
-..........................BBBBBBBBBBBB.......CCC
-.AAAAAA...................B..........B....CCCCCCCCC
-..........................B..........B..CCCCCCCCCCCC
-..........................B..........B..CCCCCCCCCCCCC
-..........................B..........B..CCCCCCCCCCCC
-..........................BBBBBBBBBBBB....CCCCCCCC
+..........................BBBBBBBBBBBB
+.AAAAAA...................B..........B.....CCCCCC
+..........................B..........B...CCCCCCCCCC
+..........................B..........B...CCCCCCCCCCC
+..........................B..........B...CCCCCCCCCC
+..........................BBBBBBBBBBBB......CCCC
 
 
 .......................................D
@@ -52,5 +52,5 @@ size 80x24
 -- legend
 A fg=default bg=default reverse
 B fg=#ffffff bg=default
-C fg=default bg=#0000ff
+C fg=#0000ff bg=default
 D fg=#800080 bg=default reverse
