@@ -36,6 +36,13 @@ int TuiIpc_Send(TuiIpcConn *c, const char *data, size_t n);
 /* こちらから切る。サーバー側ではclosedを呼ばない */
 void TuiIpc_Close(TuiIpcConn *c);
 
+/* サーバー: もう送らないことを相手に知らせ、相手が切るまでmsミリ秒を上限に待つ(届いたものは捨てる)。相手は、送った
+ * ものを読み終えてから切れたと分かる。この後にTuiIpc_Closeを呼ぶ。Windowsでは何もしない */
+void TuiIpc_Finish(TuiIpcConn *c, int ms);
+/* サーバー: 終了のシグナル(SIGTERM、SIGHUP、SIGINT)を受けたら、終わる前にcへTuiIpc_Finishを行う。アプリケーションが
+ * 扱いを決めているシグナルには触れない。cを閉じると止む。Windowsでは何もしない */
+void TuiIpc_FinishOnSignal(TuiIpcConn *c, int ms);
+
 /* クライアント: つなぐ。失敗したらNULLとerr */
 TuiIpcConn *TuiIpc_Connect(const char *name, char *err, size_t errlen);
 /* クライアント: 届くまで待って読む。読んだバイト数、閉じられたら0、失敗なら-1 */

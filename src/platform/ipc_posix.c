@@ -15,6 +15,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <poll.h>
+#include <signal.h>
 #include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -23,6 +24,7 @@
 #include <sys/stat.h>
 #include <sys/un.h>
 #include <termios.h>
+#include <time.h>
 #include <unistd.h>
 #include <tcl.h>
 #include "ipc.h"
@@ -151,6 +153,109 @@ static void NoSigpipe(int fd)
 #endif
 }
 
+/* ---------------------------------------------------------------- 相手を待ってから終わる */
+
+static const int quitSignals[] = {SIGTERM, SIGHUP, SIGINT};
+
+enum { QUIT = sizeof quitSignals / sizeof quitSignals[0] };
+static struct sigaction oldQuit[QUIT];
+static volatile sig_atomic_t quitFd = -1, quitWait;
+static pid_t quitOwner;              /* forkした子プロセスは、親の接続に触れない */
+
+static long Now(void)
+{
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return (long)(t.tv_sec % 1000000) * 1000 + t.tv_nsec / 1000000;
+}
+
+/* シグナルハンドラの中からも呼ぶ。送っている途中かもしれないので、何も書かずに、送る向きだけを閉じる。 */
+static void Finish(int fd, int ms)
+{
+    long end = Now() + ms, left;
+    char b[1024];
+    if (shutdown(fd, SHUT_WR) != 0) {
+        return;
+    }
+    while ((left = end - Now()) > 0) {
+        struct pollfd p;
+        ssize_t n;
+        p.fd = fd;
+        p.events = POLLIN;
+        p.revents = 0;
+        if (poll(&p, 1, (int)left) <= 0) {
+            continue;
+        }
+        n = read(fd, b, sizeof b);
+        if (n == 0 || (n < 0 && errno != EINTR && errno != EAGAIN && errno != EWOULDBLOCK)) {
+            return;
+        }
+    }
+}
+
+/* 相手を待ってから、本来の動作(終了)に任せる。SA_RESETHANDで、既定の動作に戻してある。 */
+static void OnQuit(int sig)
+{
+    int fd = quitFd;
+    quitFd = -1;
+    if (getpid() == quitOwner) {
+        if (fd >= 0) {
+            Finish(fd, quitWait);
+        }
+        if (getpid() == 1) {
+            _exit(128 + sig);   /* コンテナの最初のプロセスは、既定の動作では終わらない */
+        }
+    }
+    raise(sig);
+}
+
+static void Unguard(int fd)
+{
+    int i;
+    if (quitFd < 0 || quitFd != fd) {
+        return;
+    }
+    quitFd = -1;
+    for (i = 0; i < QUIT; i++) {
+        struct sigaction now;
+        sigaction(quitSignals[i], NULL, &now);
+        if (!(now.sa_flags & SA_SIGINFO) && now.sa_handler == OnQuit) {
+            sigaction(quitSignals[i], &oldQuit[i], NULL);
+        }
+    }
+}
+
+void TuiIpc_Finish(TuiIpcConn *c, int ms)
+{
+    if (c->fd >= 0) {
+        Finish(c->fd, ms);
+    }
+}
+
+void TuiIpc_FinishOnSignal(TuiIpcConn *c, int ms)
+{
+    int i;
+    Unguard(quitFd);
+    if (c->fd < 0) {
+        return;
+    }
+    quitOwner = getpid();
+    quitWait = ms;
+    quitFd = c->fd;
+    for (i = 0; i < QUIT; i++) {
+        struct sigaction sa;
+        sigaction(quitSignals[i], NULL, &oldQuit[i]);
+        if ((oldQuit[i].sa_flags & SA_SIGINFO) || oldQuit[i].sa_handler != SIG_DFL) {
+            continue;
+        }
+        memset(&sa, 0, sizeof sa);
+        sa.sa_handler = OnQuit;
+        sa.sa_flags = (int)SA_RESETHAND;
+        sigemptyset(&sa.sa_mask);
+        sigaction(quitSignals[i], &sa, NULL);
+    }
+}
+
 /* ---------------------------------------------------------------- サーバー */
 
 static void Unlink(TuiIpcConn *c)
@@ -177,6 +282,7 @@ static void OnData(ClientData cd, int mask)
     }
     if (n <= 0) {
         Tcl_DeleteFileHandler(c->fd);
+        Unguard(c->fd);
         close(c->fd);
         c->fd = -1;
         Unlink(c);
@@ -276,6 +382,7 @@ void TuiIpc_Close(TuiIpcConn *c)
     if (c->server) {
         Tcl_DeleteFileHandler(c->fd);
         Unlink(c);
+        Unguard(c->fd);
     }
     close(c->fd);
     c->fd = -1;

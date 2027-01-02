@@ -268,6 +268,7 @@ int Tuitk_ScreenIsOpen(void)
 
 void Tuitk_Shutdown(void)
 {
+    TuiAttach_Exiting();
     TuiScreen_Stop();
 }
 

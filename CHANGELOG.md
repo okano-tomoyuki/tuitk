@@ -12,6 +12,13 @@ The library (`TUITK_VERSION` in `include/tuitk.h`) and the Python package `tuitk
 - `tools/bench.py`, which runs the same tkinter programs in a desktop window and in the terminal and compares
   their CPU time, memory and output, and `tools/bench_docker.sh` to run it in a container with Xvfb.
   Results, from a container and from a Raspberry Pi 2, are in [docs/performance.md](docs/performance.md)
+- `tuitk::attach detach` closes the viewer (`--view`) from the program, for example before it restarts the machine.
+  The program keeps running and accepts viewers
+
+### Fixed
+
+- A program shown with `--view` waits up to one second, when it exits or is stopped with `SIGTERM`, for the viewer to
+  set the terminal back. Stopping a container could kill the viewer first and leave the terminal unusable
 
 ## [0.4.1] - 2026-12-27
 

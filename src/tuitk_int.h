@@ -308,6 +308,7 @@ void TuiStyle_FreeAll(App *app);
 Tcl_ObjCmdProc TuiStyle_Cmd;
 Tcl_ObjCmdProc TuiAttach_Cmd;
 void TuiAttach_AppGone(App *app);
+void TuiAttach_Exiting(void);
 
 /* ---------------------------------------------------------- ウィジェット */
 

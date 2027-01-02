@@ -921,6 +921,51 @@ class Display(unittest.TestCase):
         self.assertEqual(p.wait(10), 0)
         self.close(master)
 
+    def test_terminate(self):
+        # SIGTERMで終わるときは、表示側が端末を戻すまで待つ(コンテナでは、アプリが終わると表示側も消される)
+        import signal, time
+        p, master = self.view()
+        self.read(master, b"hello")
+        p.send_signal(signal.SIGSTOP)
+        self.app.terminate()
+        time.sleep(0.3)
+        self.assertIsNone(self.app.poll())
+        p.send_signal(signal.SIGCONT)
+        self.assertEqual(self.app.wait(10), -signal.SIGTERM)
+        out = self.read(master, b"connection]")
+        self.assertIn(b"\033[?1049l", out)
+        self.assertEqual(p.wait(10), 1, out)
+        self.close(master)
+
+    def test_terminate_with_stuck_viewer(self):
+        import signal
+        p, master = self.view()
+        self.read(master, b"hello")
+        p.send_signal(signal.SIGSTOP)                             # 応えない表示側は、上限まで待って諦める
+        self.app.terminate()
+        self.assertEqual(self.app.wait(10), -signal.SIGTERM)
+        p.kill()
+        p.wait(10)
+        self.close(master)
+
+    def test_detach_from_program(self):
+        # アプリの側から表示側だけを切り離す。戻ったときには端末が戻っていて、待ち受けは続いている
+        detach = "print(r.tk.call('tuitk::attach', 'detach'))\n"
+        self.assertEqual(self.command(detach), "0")
+        p, master = self.view()
+        self.read(master, b"hello")
+        self.assertEqual(self.command(detach), "1")
+        out = self.read(master, b"view]")
+        self.assertIn(b"\033[?1049l", out)
+        self.assertEqual((p.wait(10), b"the program closed this view" in out), (0, True), out)
+        self.close(master)
+        p, master = self.view(40, 10)
+        self.read(master, b"hello")
+        self.command("r.after(1, lambda: __import__('os').kill(__import__('os').getpid(), 15))\n")
+        self.read(master, b"connection]")
+        p.wait(10)
+        self.close(master)
+
     def test_unknown_size(self):
         # シリアルの線のように端末の大きさが分からなければ(0x0)、表示側のsizeの指定を使う
         p, master = self.view(0, 0, opts="size:33x11")

@@ -132,7 +132,22 @@ and its changes. For a program in a container (podman, docker), run the viewer i
 the container. On Linux, the program listens on an abstract Unix socket, which is reachable only in the network
 namespace of the container: viewers on the host or in other containers cannot connect.
 
+**When the program or the machine stops.** The viewer changes modes of your terminal (the alternate screen, mouse
+reports, the cursor) and sets them back when it ends. When the program exits, or gets `SIGTERM`, `SIGHUP` or
+`SIGINT` that it does not handle itself, it waits up to one second for the viewer to do so. Before the program
+restarts the machine, or stops its own container, close the viewer with `tuitk::attach detach`
+(`root.tk.call("tuitk::attach", "detach")` in Python): it returns when the terminal is set back, 1 if there was a
+viewer and 0 if not, and the program keeps running and accepts viewers.
+
 Limitations:
+
+- **Lost connections and forced stops.** When the power is cut, the SSH connection is lost, or the viewer is killed
+  with `SIGKILL`, nothing can reach your terminal to set it back, and moving the mouse may type odd characters.
+  This is the same for any full-screen program over SSH. Set it back with this command (or open a new terminal):
+
+  ```sh
+  printf '\033[>4m\033[<u\033[?1004l\033[?2004l\033[?1006l\033[?1003l\033[?1002l\033[0m\033[?7h\033[?25h\033[?1049l'
+  ```
 
 - **Windows.** `--view` is not available yet.
 - **Serial consoles.** A serial line does not tell the size of the terminal at the other end. Set it with
