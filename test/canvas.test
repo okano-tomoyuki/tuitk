@@ -163,7 +163,7 @@ proc fills {} {
     }
     return $r
 }
-test canvas-3.3.1 {円の塗り。違う色の枠があれば、縁は枠だけ。枠が無いか同じ色なら、縁は点字の塗り} -body {
+test canvas-3.3.1 {円の塗り。違う色の枠があれば、縁は枠だけ。枠が無いか同じ色なら、縁まで塗る} -body {
     cv -width 96 -height 96
     set r {}
     foreach line {white {} red} {
@@ -174,24 +174,24 @@ test canvas-3.3.1 {円の塗り。違う色の枠があれば、縁は枠だけ�
     }
     join [lmap f $r {join $f \n}] \n\n
 } -cleanup done -result {..wwwwwwww..
-.w########w.
-w##########w
-w##########w
-.w########w.
+.wwrrrrrrww.
+wwrrrrrrrrww
+wwrrrrrrrrww
+.wwrrrrrrww.
 ..wwwwwwww..
 
 ...rrrrrr...
-.rr######rr.
-.##########.
-.##########.
-.rr######rr.
+.rrrrrrrrrr.
+.rrrrrrrrrr.
+.rrrrrrrrrr.
+.rrrrrrrrrr.
 ...rrrrrr...
 
 ..rrrrrrrr..
-.r########r.
-r##########r
-r##########r
-.r########r.
+.rrrrrrrrrr.
+rrrrrrrrrrrr
+rrrrrrrrrrrr
+.rrrrrrrrrr.
 ..rrrrrrrr..}
 test canvas-3.3.2 {小さい図形は、枠を含めた形を塗りの色の点字で描き、動かしても形が変わらない} -body {
     cv -width 96 -height 64
@@ -201,6 +201,12 @@ test canvas-3.3.2 {小さい図形は、枠を含めた形を塗りの色の点�
     .c move all 8 16
     lappend r [lmap l [lrange [rows 4] 1 3] {string range $l 1 end}]
 } -cleanup done -result {{{ ⣤⣤} { ⠛⠟⠁} {}} {⠛ #ff0000 -} {{ ⣤⣤} { ⠛⠟⠁} {}}}
+test canvas-3.3.2.1 {平たい図形は、幅があっても枠を分けない(分けると塗りが残らない)} -body {
+    cv -width 128 -height 64
+    .c create oval 4 4 104 34 -fill red -outline white
+    update
+    lmap x {0 6 12} {lindex [px $x 1] 1}
+} -cleanup done -result {{#ff0000} #ff0000 #ff0000}
 test canvas-3.3.3 {半セルより細い長方形は点字。塗りの上の文字の背景は、塗りの色} -body {
     cv -width 96 -height 64
     .c create rectangle 0 14 32 18 -fill red -outline white
@@ -278,7 +284,7 @@ test canvas-3.14 {既定の文字色で塗った面。文字は反転して見�
     .c create text 0 0 -text ab -anchor nw
     update
     list [px 3 0] [px 0 0] [attrs 0 0]
-} -cleanup done -result {{█ - -} {a - -} reverse}
+} -cleanup done -result {{⣿ - -} {a - -} reverse}
 test canvas-3.15 {画像は半セルごとの平均色} -body {
     cv -width 80 -height 32
     image create photo p -width 16 -height 16

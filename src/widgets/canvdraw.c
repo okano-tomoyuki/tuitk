@@ -5,8 +5,8 @@
  * (点字の点、罫線、通常の文字のどれか1つ)からなる。
  *
  *   長方形の塗り        半分ずつの面の色にする
- *   それ以外の塗り      1セルを2x4の点に分けて形を求め、全部が内側のセルは面、縁のセルは点字にする。塗りと違う色の
- *                       枠があれば、枠の通るセルには枠だけを描く(1セルに2色しか出せず、塗ると枠の外へはみ出す)
+ *   それ以外の塗り      点字。1セルを2x4の点に分けて形を求める。上に文字を置くセルだけは、面にして背景の色にする。
+ *                       塗りと違う色の枠があれば、枠の通るセルには枠だけを描く(1文字の点は全部同じ色になる)
  *   斜めの線と曲線      点字
  *   水平・垂直の線      罫線。交わる所はつなぐ。太ければ面
  *
@@ -101,15 +101,11 @@ static void Clear(Cell *c)
     c->soft = 0;
 }
 
-/* 点字の塗りの上に、線や文字を置く。least個以上の点があれば、その色を背景に残す。 */
-static void Harden(Cell *c, unsigned more, int least)
+/* 点字の塗りの上に、文字を置く。半分以上が塗られたセルなら、その色を背景に残す(塗りに合わせて選んだ文字の色が読めるように)。 */
+static void Harden(Cell *c)
 {
-    if (c->soft) {
-        int color = c->fg == TUI_DEFAULT_COLOR ? CANV_INK : c->fg, full = Bits(c->ch | more) >= least;
-        Clear(c);
-        if (full) {
-            c->up = c->lo = c->mid = color;
-        }
+    if (c->soft && Bits(c->ch) >= 4) {
+        c->up = c->lo = c->mid = c->fg == TUI_DEFAULT_COLOR ? CANV_INK : c->fg;
     }
 }
 
@@ -147,8 +143,8 @@ static void Dots(Cell *c, unsigned m, int color)
     if (!m) {
         return;
     }
-    if (c->fg != color) {
-        Harden(c, m, 8);
+    if (c->soft && c->fg != color) {
+        Clear(c);
     }
     if (c->glyph != G_DOTS) {
         Clear(c);
@@ -165,7 +161,6 @@ static void Soft(Cell *c, unsigned m, int color)
     if (c->glyph == G_DOTS && c->fg == fg) {
         c->soft |= m == 0xFF;
     } else {
-        Harden(c, 0, 8);
         Clear(c);
         c->glyph = G_DOTS;
         c->soft = 1;
@@ -181,7 +176,6 @@ static void Box(int x, int y, unsigned dirs, int color, int dashed)
         return;
     }
     if (c->glyph != G_BOX) {
-        Harden(c, 0, 4);
         Clear(c);
         c->glyph = G_BOX;
         c->dashed = 1;
@@ -213,10 +207,10 @@ static void Char(int x, int y, unsigned ch, int color, int attr)
     if (!c) {
         return;
     }
-    Harden(c, 0, 4);
+    Harden(c);
     Clear(c);
     if (w == 2) {
-        Harden(c + 1, 0, 4);
+        Harden(c + 1);
         Clear(c + 1);
         c[1].glyph = G_CHAR;
         c[1].width = 0;
@@ -304,8 +298,8 @@ static void EndMask(int color, int dots)
     }
 }
 
-/* maskの形を、全部が内側のセルは面(allDotsなら点字)、縁のセルは点字で塗って、maskを空に戻す。 */
-static void EndFill(int color, int allDots)
+/* maskの形を点字で塗って、maskを空に戻す。 */
+static void EndFill(int color)
 {
     int x, y;
     if (color == TUI_DEFAULT_COLOR) {       /* 端末の背景色の点は描けない */
@@ -315,12 +309,10 @@ static void EndFill(int color, int allDots)
     for (y = my0; y <= my1; y++) {
         for (x = mx0; x <= mx1; x++) {
             unsigned char *m = &mask[y * W + x];
-            if (*m == 0xFF && !allDots) {
-                Paint(&cells[y * W + x], *m, color);
-            } else if (*m) {
+            if (*m) {
                 Soft(&cells[y * W + x], *m, color);
+                *m = 0;
             }
-            *m = 0;
         }
     }
 }
@@ -781,10 +773,10 @@ static void Stroke(const Item *it, const double *v, int n, int closed, int curve
 
 /* ------------------------------------------------------------------ 塗り */
 
-/* 枠と塗りを描き分けられない大きさ。位置によって変わらないように、大きさだけで決める。 */
+/* 枠の通るセルを除くと、塗りがほとんど残らない大きさ。位置によって変わらないように、大きさだけで決める。 */
 static int Small(double w, double h)
 {
-    return w < canvCellW * 5 && h < canvCellH * 2;
+    return w <= canvCellW * 3 || h <= canvCellH * 2;
 }
 
 /* 閉じた点列の内側を塗る。枠も描き終えたら1を返す。boxは図形の範囲。 */
@@ -806,7 +798,7 @@ static int Surface(const Item *it, const double *v, int n, const double box[4], 
     if (mx1 < 0) {
         Dot(DotX((box[0] + box[2]) / 2), DotY((box[1] + box[3]) / 2));
     }
-    EndFill(color, small);
+    EndFill(color);
     return merge;
 }
 
@@ -831,7 +823,7 @@ static void DrawRect(const Item *it)
             if (line != CANV_NONE || mx1 < 0) { /* 枠を含めた形。枠が無くても、点の中心を通らないほど細ければ線にする */
                 Trace(p, 5, line != CANV_NONE ? width : 1, &solid);
             }
-            EndFill(fill, 1);
+            EndFill(fill);
             return;
         }
         if (line != CANV_NONE && framed && !Thick(width)) {

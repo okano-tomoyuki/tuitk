@@ -17,9 +17,9 @@ The library (`TUITK_VERSION` in `include/tuitk.h`) and the Python package `tuitk
 
 ### Changed
 
-- In a `canvas`, filled ovals, polygons and arcs no longer spill out of their outlines: the cells on the edge are
-  filled with Braille dots, or show only the outline if it has another color. Small shapes, and rectangles thinner
-  than half a cell, are drawn in Braille dots of the fill color, so that they keep their shape as they move
+- In a `canvas`, ovals, polygons and arcs are filled with Braille dots, as their outlines are drawn, and no longer
+  spill out of them. Small shapes, and rectangles thinner than half a cell, are drawn in Braille dots of the fill
+  color, without a separate outline, so that they keep their shape as they move
 
 ### Fixed
 
