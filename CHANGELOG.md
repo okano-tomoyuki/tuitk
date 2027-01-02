@@ -15,6 +15,12 @@ The library (`TUITK_VERSION` in `include/tuitk.h`) and the Python package `tuitk
 - `tuitk::attach detach` closes the viewer (`--view`) from the program, for example before it restarts the machine.
   The program keeps running and accepts viewers
 
+### Changed
+
+- In a `canvas`, filled ovals, polygons and arcs no longer spill out of their outlines: the cells on the edge are
+  filled with Braille dots, or show only the outline if it has another color. Small shapes, and rectangles thinner
+  than half a cell, are drawn in Braille dots of the fill color, so that they keep their shape as they move
+
 ### Fixed
 
 - A program shown with `--view` waits up to one second, when it exits or is stopped with `SIGTERM`, for the viewer to

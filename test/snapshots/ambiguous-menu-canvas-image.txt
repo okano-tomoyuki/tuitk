@@ -26,12 +26,12 @@ size 80x24
 
 -- style
 ..........AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
-..........................BBBBBBBBBBBB.......CCC
-.AAAAAA...................B..........B....CCCCCCCCC
+..........................BBBBBBBBBBBB
+.AAAAAA...................B..........B....CCCCCCCC
+..........................B..........B...CCCCCCCCCCC
 ..........................B..........B..CCCCCCCCCCCC
-..........................B..........B..CCCCCCCCCCCCC
-..........................B..........B..CCCCCCCCCCCC
-..........................BBBBBBBBBBBB....CCCCCCCC
+..........................B..........B...CCCCCCCCCCC
+..........................BBBBBBBBBBBB.....CCCCCCC
 
 
 .......................................D

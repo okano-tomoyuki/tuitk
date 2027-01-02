@@ -4,11 +4,13 @@
  * 項目を後ろから順にcellsへ描き、最後に画面へ写す。1つのセルは、上下の面の色と、その上の文字
  * (点字の点、罫線、通常の文字のどれか1つ)からなる。
  *
- *   塗りつぶし          1セルを2x4の点に分けて形を求め、半分ずつの面の色にする
+ *   長方形の塗り        半分ずつの面の色にする
+ *   それ以外の塗り      1セルを2x4の点に分けて形を求め、全部が内側のセルは面、縁のセルは点字にする。塗りと違う色の
+ *                       枠があれば、枠の通るセルには枠だけを描く(1セルに2色しか出せず、塗ると枠の外へはみ出す)
  *   斜めの線と曲線      点字
  *   水平・垂直の線      罫線。交わる所はつなぐ。太ければ面
  *
- * 面にすると消えるほど小さい図形は、点字で描く。
+ * 小さい図形は、枠を含めた形を、塗りの色の点字だけで描く。枠と塗りを描き分けると、置いた位置で形が変わってしまう。
  */
 #include <math.h>
 #include <stdlib.h>
@@ -24,6 +26,7 @@ typedef struct Cell {
     int fg;
     unsigned ch;                   /* 点字の点、罫線の向き、または文字 */
     unsigned char glyph, attr, width, dashed;   /* widthは0、1、2。0は全角文字の右半分 */
+    unsigned char soft;            /* 点字が線でなく、図形の塗り */
 } Cell;
 
 static Cell *cells;
@@ -95,6 +98,19 @@ static void Clear(Cell *c)
     c->attr = 0;
     c->width = 1;
     c->dashed = 0;
+    c->soft = 0;
+}
+
+/* 点字の塗りの上に、線や文字を置く。least個以上の点があれば、その色を背景に残す。 */
+static void Harden(Cell *c, unsigned more, int least)
+{
+    if (c->soft) {
+        int color = c->fg == TUI_DEFAULT_COLOR ? CANV_INK : c->fg, full = Bits(c->ch | more) >= least;
+        Clear(c);
+        if (full) {
+            c->up = c->lo = c->mid = color;
+        }
+    }
 }
 
 /* mの点の範囲を、面として塗る。 */
@@ -131,12 +147,31 @@ static void Dots(Cell *c, unsigned m, int color)
     if (!m) {
         return;
     }
+    if (c->fg != color) {
+        Harden(c, m, 8);
+    }
     if (c->glyph != G_DOTS) {
         Clear(c);
         c->glyph = G_DOTS;
     }
     c->ch |= m;
     c->fg = color;
+}
+
+/* mの点の範囲を、点字で塗る。下にある線や文字は隠す。 */
+static void Soft(Cell *c, unsigned m, int color)
+{
+    int fg = color == CANV_INK ? TUI_DEFAULT_COLOR : color;
+    if (c->glyph == G_DOTS && c->fg == fg) {
+        c->soft |= m == 0xFF;
+    } else {
+        Harden(c, 0, 8);
+        Clear(c);
+        c->glyph = G_DOTS;
+        c->soft = 1;
+    }
+    c->ch |= m;
+    c->fg = fg;
 }
 
 static void Box(int x, int y, unsigned dirs, int color, int dashed)
@@ -146,6 +181,7 @@ static void Box(int x, int y, unsigned dirs, int color, int dashed)
         return;
     }
     if (c->glyph != G_BOX) {
+        Harden(c, 0, 4);
         Clear(c);
         c->glyph = G_BOX;
         c->dashed = 1;
@@ -177,8 +213,10 @@ static void Char(int x, int y, unsigned ch, int color, int attr)
     if (!c) {
         return;
     }
+    Harden(c, 0, 4);
     Clear(c);
     if (w == 2) {
+        Harden(c + 1, 0, 4);
         Clear(c + 1);
         c[1].glyph = G_CHAR;
         c[1].width = 0;
@@ -221,14 +259,17 @@ static void Dot(int x, int y)
     }
 }
 
+/* 点の境目にちょうど乗る座標(円の上下左右の端など)が、計算の誤差で隣の点に移らないようにする。 */
+#define ON_EDGE 1e-6
+
 static int DotX(double x)
 {
-    return Int((x - ox) / dotW);
+    return Int((x - ox) / dotW + ON_EDGE);
 }
 
 static int DotY(double y)
 {
-    return Int((y - oy) / dotH);
+    return Int((y - oy) / dotH + ON_EDGE);
 }
 
 /* maskの形を塗って、maskを空に戻す。dotsが2なら、点で埋まったセルだけを面にする。 */
@@ -259,6 +300,27 @@ static void EndMask(int color, int dots)
     for (y = my0; y <= my1; y++) {
         if (mx1 >= mx0) {
             memset(mask + y * W + mx0, 0, (size_t)(mx1 - mx0 + 1));
+        }
+    }
+}
+
+/* maskの形を、全部が内側のセルは面(allDotsなら点字)、縁のセルは点字で塗って、maskを空に戻す。 */
+static void EndFill(int color, int allDots)
+{
+    int x, y;
+    if (color == TUI_DEFAULT_COLOR) {       /* 端末の背景色の点は描けない */
+        EndMask(color, 0);
+        return;
+    }
+    for (y = my0; y <= my1; y++) {
+        for (x = mx0; x <= mx1; x++) {
+            unsigned char *m = &mask[y * W + x];
+            if (*m == 0xFF && !allDots) {
+                Paint(&cells[y * W + x], *m, color);
+            } else if (*m) {
+                Soft(&cells[y * W + x], *m, color);
+            }
+            *m = 0;
         }
     }
 }
@@ -324,22 +386,6 @@ static void FillRect(double x1, double y1, double x2, double y2, int color)
     BeginMask();
     FillPath(v, 4);
     EndMask(color, 0);
-}
-
-/* 小さい図形。点を使わないと、形が分からない。 */
-static int Tiny(double w, double h)
-{
-    return w <= canvCellW * 1.5 && h <= canvCellH * 0.75;
-}
-
-static void Surface(const double *v, int n, const double box[4], int color)
-{
-    BeginMask();
-    FillPath(v, n);
-    if (mx1 < 0) {
-        Dot(DotX((box[0] + box[2]) / 2), DotY((box[1] + box[3]) / 2));
-    }
-    EndMask(color, Tiny(box[2] - box[0], box[3] - box[1]));
 }
 
 /* ------------------------------------------------------------------ 破線 */
@@ -733,19 +779,61 @@ static void Stroke(const Item *it, const double *v, int n, int closed, int curve
     EndMask(color, 2);
 }
 
+/* ------------------------------------------------------------------ 塗り */
+
+/* 枠と塗りを描き分けられない大きさ。位置によって変わらないように、大きさだけで決める。 */
+static int Small(double w, double h)
+{
+    return w < canvCellW * 5 && h < canvCellH * 2;
+}
+
+/* 閉じた点列の内側を塗る。枠も描き終えたら1を返す。boxは図形の範囲。 */
+static int Surface(const Item *it, const double *v, int n, const double box[4], int color)
+{
+    static const Pattern solid;
+    int small = Small(box[2] - box[0], box[3] - box[1]), line = CanvItem_Line(it);
+    int merge = line == color || (line == TUI_DEFAULT_COLOR && color == CANV_INK) || small;
+    BeginMask();
+    FillPath(v, n);
+    if (line != CANV_NONE && merge && !CanvItem_Dash(it)->n) {
+        Trace(v, n, CanvItem_Width(it), &solid);
+        if (n > 1) {
+            Segment(v + 2 * (n - 1), v, CanvItem_Width(it), &solid, 0);
+        }
+    } else {
+        merge = small;
+    }
+    if (mx1 < 0) {
+        Dot(DotX((box[0] + box[2]) / 2), DotY((box[1] + box[3]) / 2));
+    }
+    EndFill(color, small);
+    return merge;
+}
+
 /* ------------------------------------------------------------------ 項目 */
 
 static void DrawRect(const Item *it)
 {
+    static const Pattern solid;
     const double *v = it->xy;
     double p[10], width = CanvItem_Width(it);
     int fill = CanvItem_Fill(it), line = CanvItem_Line(it);
     int x1 = CellX(v[0]), y1 = CellY(v[1]), x2 = CellX(v[2]), y2 = CellY(v[3]), x, y, framed = x1 < x2 && y1 < y2;
+    int thin = v[2] - v[0] < canvCellW / 2 || v[3] - v[1] < canvCellH / 2;   /* 面では表せない細さ */
     p[0] = p[6] = p[8] = v[0];
     p[2] = p[4] = v[2];
     p[1] = p[3] = p[9] = v[1];
     p[5] = p[7] = v[3];
     if (fill != CANV_NONE) {
+        if (thin) {
+            BeginMask();
+            FillPath(p, 4);
+            if (line != CANV_NONE || mx1 < 0) { /* 枠を含めた形。枠が無くても、点の中心を通らないほど細ければ線にする */
+                Trace(p, 5, line != CANV_NONE ? width : 1, &solid);
+            }
+            EndFill(fill, 1);
+            return;
+        }
         if (line != CANV_NONE && framed && !Thick(width)) {
             /* 枠のセルも同じ色で塗り、形を枠にそろえる。 */
             for (y = y1 < 0 ? 0 : y1; y <= y2 && y < H; y++) {
@@ -754,9 +842,9 @@ static void DrawRect(const Item *it)
                 }
             }
         } else {
-            Surface(p, 4, v, fill);
+            FillRect(v[0], v[1], v[2], v[3], fill);
             if (!framed) {
-                return;   /* 枠を描くと、中が見えなくなる */
+                return; /* 枠を描くと、中が見えなくなる */
             }
         }
     }
@@ -787,8 +875,7 @@ enum { MAX_ARC = 720 };
 static void DrawOval(const Item *it)
 {
     static double v[2 * (MAX_ARC + 2)];
-    double w = it->xy[2] - it->xy[0], h = it->xy[3] - it->xy[1];
-    int fill = CanvItem_Fill(it), n, arc = it->kind == K_ARC, tiny = Tiny(w, h);
+    int fill = CanvItem_Fill(it), n, arc = it->kind == K_ARC;
     n = ArcPath(it->xy, arc ? it->v.start : 0, arc ? it->v.extent : 360, v, MAX_ARC);
     if (arc && it->v.style == STYLE_PIE) {
         v[2 * n] = (it->xy[0] + it->xy[2]) / 2;
@@ -800,11 +887,8 @@ static void DrawOval(const Item *it)
         v[2 * n + 1] = v[1];
         n++;
     }
-    if (fill != CANV_NONE) {
-        Surface(v, n, it->xy, fill);
-        if (tiny) {
-            return;
-        }
+    if (fill != CANV_NONE && Surface(it, v, n, it->xy, fill)) {
+        return;
     }
     Stroke(it, v, n, 0, 1);
 }
@@ -823,10 +907,7 @@ static void DrawPath(const Item *it)
         box[1] = it->y1 + 1;
         box[2] = it->x2 - 1;
         box[3] = it->y2 - 1;
-        if (fill != CANV_NONE) {
-            Surface(v, n, box, fill);
-        }
-        if (fill == CANV_NONE || !Tiny(box[2] - box[0], box[3] - box[1])) {
+        if (fill == CANV_NONE || !Surface(it, v, n, box, fill)) {
             Stroke(it, v, n, 1, owned);
         }
     } else {
