@@ -4,6 +4,7 @@
  * アプリ側:
  *   tuitk::attach listen 名前 ?-auth password|none|generate? ?-password パスワード?
  *   tuitk::attach stop
+ *   tuitk::attach detach        表示側を、端末を戻すまで待って切り離す(待ち受けは続ける)。いたかどうかを返す
  *   tuitk::attach status        {listening 0|1 name 名前 attached 0|1 auth 方式}
  * つなぐ側(終わるまで待つ):
  *   tuitk::attach list          このユーザーが待ち受けている名前
@@ -37,6 +38,7 @@
 #define MAX_CLIENTS 4              /* 同時に繋げる数(命令を送る相手、表示側、認証の途中のもの) */
 #define LOCK_FAILURES 5
 #define LOCK_SECONDS 60
+#define GOODBYE_MS 1000            /* 終わるときに、表示側が端末を戻すのを待つ上限 */
 #define SHOW_PASSWORD_MS 120000    /* 自動生成したパスワードを画面に出しておく時間 */
 
 enum { AUTH_PASSWORD, AUTH_NONE };
@@ -406,6 +408,7 @@ static void View(Client *cl, const char *data)
         DropClient(cl);
         return;
     }
+    TuiIpc_FinishOnSignal(cl->conn, GOODBYE_MS);
     TuiDisplay_Attach(ViewerSend, w, h, colors, utf8 != 0);
 }
 
@@ -572,13 +575,35 @@ static void Stop(void)
     UpdateNote();
 }
 
+/*
+ * 表示側に理由を伝え、端末を戻して切るのを待つ。待たずに終わると、コンテナの終わりなどで表示側が先に強制終了され、
+ * 端末が戻らないことがある。表示側がいなければ(もう伝えていれば)0
+ */
+static int Goodbye(const char *why)
+{
+    Client *cl = S.viewer;
+    if (!cl || !cl->conn || cl->closing) {
+        return 0;
+    }
+    cl->closing = 1;
+    if (SendText(cl->conn, "BYE", why)) {
+        TuiIpc_Finish(cl->conn, GOODBYE_MS);
+    }
+    return 1;
+}
+
+/* プロセスが終わる。Tclの終了処理の後にも呼ばれるので、接続の後始末はしない */
+void TuiAttach_Exiting(void)
+{
+    Goodbye("the program exited");
+}
+
 static void ExitHandler(ClientData cd)
 {
     (void)cd;
     S.app = NULL;
-    if (S.viewer && S.viewer->conn) {
-        SendText(S.viewer->conn, "BYE", "the program exited");
-    }
+    Goodbye("the program exited");
+    S.viewer = NULL;
     if (S.server) {
         TuiIpc_Stop(S.server);   /* macOSでは、ソケットのファイルを消す */
         S.server = NULL;
@@ -591,9 +616,7 @@ void TuiAttach_AppGone(App *app)
     if (S.app != app) {
         return;
     }
-    if (S.viewer && S.viewer->conn) {
-        SendText(S.viewer->conn, "BYE", "the program exited");
-    }
+    Goodbye("the program exited");
     S.app = NULL;   /* 消えていくアプリの画面には書かない */
     Stop();
 }
@@ -1079,14 +1102,14 @@ static void AddName(void *cd, const char *name)
 
 int TuiAttach_Cmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *const objv[])
 {
-    static const char *const subs[] = {"listen", "stop",       "status", "list", "connect",  "login", "send",
-                                       "view",   "disconnect", "secret", "ask",  "terminal", NULL};
+    static const char *const subs[] = {"listen", "stop",       "status", "list", "connect",  "login",  "send",
+                                       "view",   "disconnect", "secret", "ask",  "terminal", "detach", NULL};
 
-    enum { LISTEN, STOP, STATUS, LIST, CONNECT, LOGIN, SEND, VIEW, DISCONNECT, SECRET, ASK, TERMINAL };
+    enum { LISTEN, STOP, STATUS, LIST, CONNECT, LOGIN, SEND, VIEW, DISCONNECT, SECRET, ASK, TERMINAL, DETACH };
 
-    static const int argc[] = {-1, 2, 2, 2, 3, 4, 4, -1, 3, 3, 3, 2};
+    static const int argc[] = {-1, 2, 2, 2, 3, 4, 4, -1, 3, 3, 3, 2, 2};
     static const char *const usage[] = {
-        NULL, "", "", "", "name", "handle password", "handle source", "handle", "handle", "prompt", "prompt", ""};
+        NULL, "", "", "", "name", "handle password", "handle source", "handle", "handle", "prompt", "prompt", "", ""};
     App *app = (App *)cd;
     int k;
 
@@ -1106,6 +1129,13 @@ int TuiAttach_Cmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *const ob
         return Listen(app, interp, objc, objv);
     case STOP:
         Stop();
+        return TCL_OK;
+    case DETACH:
+        k = Goodbye("the program closed this view");
+        if (k) {
+            DropClient(S.viewer);
+        }
+        Tcl_SetObjResult(interp, Tcl_NewBooleanObj(k));
         return TCL_OK;
     case STATUS: {
         Tcl_Obj *d = Tcl_NewDictObj();

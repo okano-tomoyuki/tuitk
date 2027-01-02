@@ -366,6 +366,18 @@ TuiIpcConn *TuiIpc_Connect(const char *name, char *err, size_t errlen)
 }
 
 /* 表示側(--view)は、まだWindowsでは使えない */
+void TuiIpc_Finish(TuiIpcConn *c, int ms)
+{
+    (void)c;
+    (void)ms;
+}
+
+void TuiIpc_FinishOnSignal(TuiIpcConn *c, int ms)
+{
+    (void)c;
+    (void)ms;
+}
+
 int TuiIpc_WaitWithTerminal(TuiIpcConn *c, int ms)
 {
     (void)c;
